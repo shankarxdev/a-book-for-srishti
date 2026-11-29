@@ -1,62 +1,87 @@
 import { useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Camera, Loader2 } from 'lucide-react'
-import { composeLetterBody, photoUrl, upsertEntry } from '../lib/store'
+import { LETTER_BODY_MAX, answersFromEntry, composeLetterBody, photoUrl, upsertEntry } from '../lib/store'
 
-const ease = [0.16, 1, 0.3, 1]
+const ease = [0.22, 1, 0.36, 1]
+const NOTE_MIN = 100
 
 const STEPS = [
   {
     id: 'photo',
-    title: 'A photo of you',
-    hint: 'Pick a warm, clear picture — this is how Srishti will see you on your page.',
+    kicker: 'your face',
+    title: 'A photo of you. This is the face on her wall.',
+    hint: 'Just you. She sees this on the wall, the polaroids, and the list of names.',
+  },
+  {
+    id: 'with',
+    kicker: 'the two of you',
+    title: 'A memorable photo of you with Srishti. The two of you. This one stays on your page.',
+    hint: 'One picture of you together. It stays on your page in the book.',
   },
   {
     id: 'relation',
-    title: 'Who are you to Srishti?',
-    hint: 'Friend, sister, brother, maa, college roommate… a few words are enough.',
+    kicker: 'who you are',
+    title: 'What are you to her?',
+    hint: 'Sister. Friend. The one who calls at midnight. A few words.',
   },
   {
-    id: 'learned',
-    title: 'What have you learned from her?',
-    hint: 'A quality, a habit, a way she made you braver or kinder.',
+    id: 'herself',
+    kicker: 'how she is',
+    title: 'What is she like when she’s herself?',
+    hint: 'The habit. The face. The thing she does that you love, when she’s just Srishti.',
   },
   {
     id: 'memory',
-    title: 'A favorite memory together',
-    hint: 'One small scene she can revisit — a laugh, a trip, an ordinary evening.',
+    kicker: 'a day with her',
+    title: 'A day with her you still think about',
+    hint: 'Where you were. What she did. Why that one stayed.',
   },
   {
     id: 'carry',
-    title: 'What should she carry to Canada?',
-    hint: 'A wish, a reminder, or something you never want her to forget.',
+    kicker: 'one true thing',
+    title: 'One thing she should carry to Canada',
+    hint: 'Not a packing list. One true thing you want with her when she gets there.',
+  },
+  {
+    id: 'quiet',
+    kicker: 'for the quiet',
+    title: 'When Canada gets quiet, what should she remember?',
+    hint: 'One thing from you. Not a speech. Something still true when the apartment is empty.',
+  },
+  {
+    id: 'note',
+    kicker: 'the long one',
+    title: 'What do you want to say about her, or to her?',
+    hint: 'At least a few sentences. Say the thing you’d actually tell her.',
   },
 ]
 
-function parseExisting(body = '') {
-  const learned = body.match(/What I’ve learned from you\n([\s\S]*?)(?=\n\n[A-Z]|$)/)?.[1]?.trim() || ''
-  const memory = body.match(/A memory I keep\n([\s\S]*?)(?=\n\n[A-Z]|$)/)?.[1]?.trim() || ''
-  const carry = body.match(/What I want you to carry\n([\s\S]*?)$/)?.[1]?.trim() || ''
-  return { learned, memory, carry }
-}
-
 export default function EntryForm({ person, onSaved }) {
   const existing = person?.entry
-  const parsed = useMemo(() => parseExisting(existing?.body || ''), [existing?.body])
+  const parsed = useMemo(() => answersFromEntry(existing), [existing])
 
   const [step, setStep] = useState(0)
   const [photoFile, setPhotoFile] = useState(null)
-  const [preview, setPreview] = useState(photoUrl(existing?.photo_path))
-  const [relationNote, setRelationNote] = useState(existing?.relation_note || '')
-  const [learned, setLearned] = useState(parsed.learned)
-  const [memory, setMemory] = useState(parsed.memory || (existing?.body && !parsed.learned ? existing.body : ''))
+  const [withPhotoFile, setWithPhotoFile] = useState(null)
+  const [facePreview, setFacePreview] = useState(
+    photoUrl(existing?.photo_path) || photoUrl(existing?.with_photo_path),
+  )
+  const [withPreview, setWithPreview] = useState(
+    photoUrl(existing?.with_photo_path) || photoUrl(existing?.photo_path),
+  )
+  const [relationNote, setRelationNote] = useState(parsed.relation || '')
+  const [herself, setHerself] = useState(parsed.herself)
+  const [memory, setMemory] = useState(parsed.memory)
   const [carry, setCarry] = useState(parsed.carry)
+  const [quiet, setQuiet] = useState(parsed.quiet)
+  const [note, setNote] = useState(parsed.note)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
   const current = STEPS[step]
 
-  const onPickPhoto = (e) => {
+  const onPickPhoto = (which) => (e) => {
     const file = e.target.files?.[0]
     if (!file) return
     if (!file.type.startsWith('image/')) {
@@ -67,30 +92,48 @@ export default function EntryForm({ person, onSaved }) {
       setError('Please use a photo under 6MB.')
       return
     }
-    setPhotoFile(file)
-    setPreview(URL.createObjectURL(file))
+    const url = URL.createObjectURL(file)
+    if (which === 'with') {
+      setWithPhotoFile(file)
+      setWithPreview(url)
+    } else {
+      setPhotoFile(file)
+      setFacePreview(url)
+    }
     setError('')
   }
 
   const validateStep = () => {
-    if (current.id === 'photo' && !preview) {
-      setError('Please add a photo of yourself for Srishti’s page.')
+    if (current.id === 'photo' && !facePreview) {
+      setError('Add a photo of you. This is the face on her wall.')
+      return false
+    }
+    if (current.id === 'with' && !withPreview) {
+      setError('Add a memorable photo of you with Srishti.')
       return false
     }
     if (current.id === 'relation' && relationNote.trim().length < 2) {
       setError('Tell her who you are to her — even briefly.')
       return false
     }
-    if (current.id === 'learned' && learned.trim().length < 12) {
-      setError('Share a little more about what you’ve learned from her.')
+    if (current.id === 'herself' && herself.trim().length < 12) {
+      setError('Tell her a little more. What is she like when it’s just her?')
       return false
     }
     if (current.id === 'memory' && memory.trim().length < 12) {
-      setError('Add a small memory she can hold onto.')
+      setError('Give her the day. Even a small piece of it.')
       return false
     }
     if (current.id === 'carry' && carry.trim().length < 8) {
-      setError('Leave her one wish or reminder to carry.')
+      setError('Tell her the one thing. Not a list.')
+      return false
+    }
+    if (current.id === 'quiet' && quiet.trim().length < 8) {
+      setError('Leave her one thing to remember.')
+      return false
+    }
+    if (current.id === 'note' && note.trim().length < NOTE_MIN) {
+      setError('A few more sentences. Say the thing you’d actually tell her.')
       return false
     }
     setError('')
@@ -108,11 +151,23 @@ export default function EntryForm({ person, onSaved }) {
     setSaving(true)
     setError('')
     try {
+      const combinedLength = composeLetterBody({ herself, memory, carry, quiet, note }).length
+      if (combinedLength > LETTER_BODY_MAX) {
+        setError('That’s more than the book can hold. Leave a little out so the rest can stay.')
+        setSaving(false)
+        return
+      }
       await upsertEntry(person.id, {
-        body: composeLetterBody({ learned, memory, carry }),
-        relation_note: relationNote,
+        relation_to_her: relationNote,
+        when_she_is_herself: herself,
+        a_day_with_her: memory,
+        one_thing_to_carry: carry,
+        when_canada_is_quiet: quiet,
+        message_for_her: note,
         photoFile,
         existingPhotoPath: existing?.photo_path || null,
+        withPhotoFile,
+        existingWithPhotoPath: existing?.with_photo_path || null,
       })
       onSaved?.()
     } catch (err) {
@@ -123,16 +178,19 @@ export default function EntryForm({ person, onSaved }) {
   }
 
   return (
-    <div className="paper-sheet mx-auto max-w-xl rounded-[1.75rem] p-6 sm:p-8">
-      <div className="mb-6">
-        <p className="font-sans text-[10px] font-semibold uppercase tracking-[0.28em] text-ink-faint">
-          Step {step + 1} of {STEPS.length}
+    <div className="entry-sheet paper-sheet mx-auto max-w-[38rem] rounded-[1.75rem] p-5 sm:p-6">
+      <div className="entry-progress mb-4">
+        <p className="font-hand text-[1.3rem] text-rose/75">
+          {current.kicker}
+          <span className="ml-2 font-letter text-base text-ink-faint">
+            {step + 1} / {STEPS.length}
+          </span>
         </p>
         <div className="mt-3 flex gap-1.5">
           {STEPS.map((s, i) => (
             <span
               key={s.id}
-              className={`h-1.5 flex-1 rounded-full ${i <= step ? 'bg-blush' : 'bg-ink/10'}`}
+              className={`h-1.5 flex-1 rounded-full transition-colors ${i <= step ? 'bg-blush' : 'bg-ink/10'}`}
             />
           ))}
         </div>
@@ -141,20 +199,28 @@ export default function EntryForm({ person, onSaved }) {
       <AnimatePresence mode="wait">
         <motion.div
           key={current.id}
-          initial={{ opacity: 0, x: 18 }}
+          initial={{ opacity: 0, x: 12 }}
           animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: -14 }}
-          transition={{ duration: 0.4, ease }}
-          className="space-y-4"
+          exit={{ opacity: 0, x: -10 }}
+          transition={{ type: 'tween', duration: 0.68, ease }}
+          className="space-y-3"
         >
-          <h2 className="font-hand text-4xl text-ink sm:text-5xl">{current.title}</h2>
-          <p className="font-serif text-sm italic leading-relaxed text-ink-soft">{current.hint}</p>
+          <h2 className="font-hand text-ink">{current.title}</h2>
+          <p className="font-serif text-base italic leading-relaxed text-ink-soft">{current.hint}</p>
 
-          {current.id === 'photo' && (
+          {(current.id === 'photo' || current.id === 'with') && (
             <div className="flex flex-col items-center gap-4 pt-2">
-              <div className="h-36 w-36 overflow-hidden rounded-full bg-paper-2 shadow-[0_12px_30px_rgb(42_35_28/0.12)] ring-2 ring-white">
-                {preview ? (
-                  <img src={preview} alt="" className="h-full w-full object-cover" />
+              <div
+                className={`overflow-hidden rounded-md bg-paper-2 shadow-[0_12px_30px_rgb(42_35_28/0.12)] ring-2 ring-white ${
+                  current.id === 'with' ? 'entry-photo-together h-40 w-56' : 'entry-photo-face h-44 w-36'
+                }`}
+              >
+                {(current.id === 'with' ? withPreview : facePreview) ? (
+                  <img
+                    src={current.id === 'with' ? withPreview : facePreview}
+                    alt=""
+                    className={`h-full w-full ${current.id === 'with' ? 'object-contain' : 'object-cover'}`}
+                  />
                 ) : (
                   <div className="flex h-full w-full items-center justify-center text-ink-faint">
                     <Camera className="h-8 w-8" strokeWidth={1.5} />
@@ -163,8 +229,13 @@ export default function EntryForm({ person, onSaved }) {
               </div>
               <label className="btn btn-ghost cursor-pointer">
                 <Camera className="h-4 w-4" />
-                {preview ? 'Change photo' : 'Upload your photo'}
-                <input type="file" accept="image/*" className="sr-only" onChange={onPickPhoto} />
+                {(current.id === 'with' ? withPreview : facePreview) ? 'Change photo' : 'Upload the photo'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="sr-only"
+                  onChange={onPickPhoto(current.id === 'with' ? 'with' : 'face')}
+                />
               </label>
             </div>
           )}
@@ -174,51 +245,82 @@ export default function EntryForm({ person, onSaved }) {
               className="field"
               value={relationNote}
               onChange={(e) => setRelationNote(e.target.value)}
-              placeholder="e.g. Friend · Sister · College roommate"
+              placeholder="sister, friend, the midnight caller"
               maxLength={120}
               autoFocus
             />
           )}
 
-          {current.id === 'learned' && (
-            <textarea
-              className="field min-h-36 resize-y"
-              value={learned}
-              onChange={(e) => setLearned(e.target.value)}
-              placeholder="From you I learned…"
+          {current.id === 'herself' && (
+              <textarea
+              className="field min-h-32 resize-y"
+              value={herself}
+              onChange={(e) => setHerself(e.target.value)}
+              placeholder="When it’s just her, she…"
               autoFocus
             />
           )}
 
           {current.id === 'memory' && (
-            <textarea
-              className="field min-h-36 resize-y"
+              <textarea
+              className="field min-h-32 resize-y"
               value={memory}
               onChange={(e) => setMemory(e.target.value)}
-              placeholder="I still remember when…"
+              placeholder="I still see the day we…"
               autoFocus
             />
           )}
 
           {current.id === 'carry' && (
-            <textarea
-              className="field min-h-36 resize-y"
+              <textarea
+              className="field min-h-32 resize-y"
               value={carry}
               onChange={(e) => setCarry(e.target.value)}
-              placeholder="Please carry this with you…"
+              placeholder="The one thing I’d put in her hands is…"
               autoFocus
             />
+          )}
+
+          {current.id === 'quiet' && (
+              <textarea
+              className="field min-h-32 resize-y"
+              value={quiet}
+              onChange={(e) => setQuiet(e.target.value)}
+              placeholder="When it’s quiet, remember…"
+              autoFocus
+            />
+          )}
+
+          {current.id === 'note' && (
+            <>
+              <textarea
+                className="field entry-note min-h-44 resize-y sm:min-h-52"
+                value={note}
+                onChange={(e) => {
+                  setNote(e.target.value)
+                  if (e.target.value.trim().length >= NOTE_MIN) setError('')
+                }}
+                placeholder="Srishti, I don’t know if I ever told you…"
+                maxLength={4000}
+                autoFocus
+              />
+              {note.trim().length < NOTE_MIN ? (
+                <p className="font-serif text-base italic leading-relaxed text-ink-soft">
+                  {note.trim().length} of {NOTE_MIN}. A little more, if you can.
+                </p>
+              ) : null}
+            </>
           )}
         </motion.div>
       </AnimatePresence>
 
       {error && (
-        <p role="alert" className="mt-4 rounded-xl border border-blush/30 bg-blush/10 px-4 py-3 text-sm text-ink">
+        <p role="alert" className="mt-4 rounded-xl border border-blush/30 bg-blush/10 px-4 py-3 text-base leading-relaxed text-ink">
           {error}
         </p>
       )}
 
-      <div className="mt-6 flex gap-2">
+      <div className="entry-actions mt-5 flex gap-2">
         {step > 0 && (
           <button type="button" className="btn btn-ghost flex-1" onClick={() => setStep((s) => s - 1)}>
             Back
@@ -230,7 +332,7 @@ export default function EntryForm({ person, onSaved }) {
               <Loader2 className="h-4 w-4 animate-spin" /> Saving
             </>
           ) : step === STEPS.length - 1 ? (
-            'Place my page in her book'
+            'Put this in her book'
           ) : (
             'Continue'
           )}

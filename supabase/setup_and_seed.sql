@@ -16,12 +16,38 @@ create table if not exists public.contributors (
 create table if not exists public.entries (
   id uuid primary key default gen_random_uuid(),
   contributor_id uuid not null unique references public.contributors (id) on delete cascade,
-  body text not null check (char_length(trim(body)) between 1 and 4000),
+  body text not null check (char_length(trim(body)) between 1 and 16000),
   photo_path text,
+  with_photo_path text,
   relation_note text check (relation_note is null or char_length(trim(relation_note)) <= 120),
   updated_at timestamptz not null default now(),
   created_at timestamptz not null default now()
 );
+
+-- Closing notes can run long. Raise the cap on databases created with the old check.
+do $$
+declare
+  r record;
+begin
+  for r in
+    select con.conname
+    from pg_constraint con
+    join pg_class rel on rel.oid = con.conrelid
+    join pg_namespace nsp on nsp.oid = rel.relnamespace
+    where nsp.nspname = 'public'
+      and rel.relname = 'entries'
+      and con.contype = 'c'
+      and pg_get_constraintdef(con.oid) ilike '%body%'
+  loop
+    execute format('alter table public.entries drop constraint %I', r.conname);
+  end loop;
+end $$;
+
+alter table public.entries add constraint entries_body_check
+  check (char_length(trim(body)) between 1 and 16000);
+
+-- photo_path is their face (the wall). with_photo_path is them with Srishti (their page).
+alter table public.entries add column if not exists with_photo_path text;
 
 create index if not exists contributors_sort_idx on public.contributors (sort_order, created_at);
 create index if not exists contributors_token_idx on public.contributors (token);
@@ -70,6 +96,11 @@ create policy "Public upload memory photos"
 drop policy if exists "Public update memory photos" on storage.objects;
 create policy "Public update memory photos"
   on storage.objects for update
+  using (bucket_id = 'memory-photos');
+
+drop policy if exists "Public delete memory photos" on storage.objects;
+create policy "Public delete memory photos"
+  on storage.objects for delete
   using (bucket_id = 'memory-photos');
 
 -- Wipe + seed demo roster (safe for this gift project)

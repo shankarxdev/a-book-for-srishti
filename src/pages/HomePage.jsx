@@ -10,14 +10,15 @@ import {
 } from '../lib/store'
 import { isDemo } from '../lib/supabase'
 import { resetDemo } from '../lib/demo'
+import Atmosphere from '../components/Atmosphere'
 import ContributorHub from './ContributorHub'
 
-const ease = [0.16, 1, 0.3, 1]
+const ease = [0.22, 1, 0.36, 1]
 const firstName = (name) => String(name || '').trim().split(/\s+/)[0] || name
 
 /**
- * Contributor entry only — name gate.
- * Srishti uses /for-you (never this flow).
+ * Contributor entry only — name gate at /write.
+ * Srishti uses / (never this flow).
  */
 export default function HomePage() {
   const [phase, setPhase] = useState('loading')
@@ -86,8 +87,11 @@ export default function HomePage() {
 
   if (phase === 'loading') {
     return (
-      <main className="flex min-h-[100dvh] items-center justify-center bg-[#f6eee4]">
-        <p className="font-hand text-3xl text-ink-soft">One moment…</p>
+      <main className="relative flex min-h-[100dvh] items-center justify-center overflow-hidden px-5 sm:px-8">
+        <div className="pointer-events-none absolute inset-0">
+          <Atmosphere intensity="light" mood="warm" />
+        </div>
+        <p className="status-line soft-wait relative z-10 font-hand text-ink-soft">One second…</p>
       </main>
     )
   }
@@ -97,10 +101,12 @@ export default function HomePage() {
   }
 
   return (
-    <main className="relative flex min-h-[100dvh] items-center justify-center overflow-hidden px-5 py-14 sm:py-16">
-      <div className="contributor-glow pointer-events-none absolute inset-0" />
+    <main className="gate-room relative flex min-h-[100dvh] items-center justify-center overflow-hidden px-5 py-8 sm:px-8">
+      <div className="pointer-events-none absolute inset-0">
+        <Atmosphere intensity="light" mood="warm" />
+      </div>
 
-      <div className="relative z-10 w-full max-w-md">
+      <div className="relative z-10 w-full max-w-[38rem]">
         <AnimatePresence mode="wait">
           {phase === 'ask' && (
             <motion.div
@@ -111,26 +117,17 @@ export default function HomePage() {
               exit={{ opacity: 0, y: -14 }}
               transition={{ duration: 0.7, ease }}
             >
-              <motion.div
-                className="mx-auto mb-7 h-16 w-16 rounded-full bg-gradient-to-br from-blush/25 to-sage/20 shadow-[0_12px_40px_rgb(196_120_106/0.2)] ring-1 ring-blush/20"
-                initial={{ scale: 0.8, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                transition={{ duration: 0.8, ease }}
-              />
-              <p className="font-sans text-[10px] font-semibold uppercase tracking-[0.38em] text-ink-faint">
-                For family & friends
-              </p>
-              <h1 className="mt-3 font-hand text-5xl text-ink sm:text-6xl">Leave a page</h1>
-              <p className="mt-3 font-serif text-[15px] italic leading-relaxed text-ink-soft sm:text-base">
-                Type your name to open your invitation. This keepsake is private — only invited
-                people can write.
+              <p className="font-hand text-[1.15rem] text-rose/70">for the people who love her</p>
+              <h1 className="display-title mt-3 font-hand text-ink">Write her something</h1>
+              <p className="quiet-copy mx-auto mt-4 font-serif italic text-ink-soft">
+                Type your name. Shankar only opened this door for you. Srishti never sees this page.
               </p>
 
-              <form onSubmit={onSubmitName} className="mt-8 space-y-4 text-left">
+              <form onSubmit={onSubmitName} className="mx-auto mt-6 max-w-md space-y-4 text-left">
                 <label className="block space-y-2">
-                  <span className="label">What is your name?</span>
+                  <span className="label">Your name</span>
                   <input
-                    className="field text-center font-hand text-2xl sm:text-3xl"
+                    className="field text-center font-hand text-[1.65rem]"
                     value={nameInput}
                     onChange={(e) => setNameInput(e.target.value)}
                     placeholder="e.g. Dishaani"
@@ -139,13 +136,13 @@ export default function HomePage() {
                     autoFocus
                   />
                 </label>
-                <button type="submit" className="btn btn-primary w-full py-3.5 text-[15px]">
-                  Continue
+                <button type="submit" className="btn btn-primary w-full">
+                  That’s me
                 </button>
               </form>
 
               {isDemo && (
-                <div className="mt-8 space-y-2 rounded-2xl border border-ink/8 bg-white/45 px-4 py-3 text-left backdrop-blur-sm">
+                <div className="mx-auto mt-6 max-w-md space-y-2 rounded-2xl border border-ink/8 bg-white/45 px-4 py-3 text-left backdrop-blur-sm">
                   <p className="font-sans text-[10px] font-semibold uppercase tracking-[0.2em] text-ink-faint">
                     Demo
                   </p>
@@ -155,11 +152,11 @@ export default function HomePage() {
                   </p>
                   <p className="font-serif text-xs text-ink-faint">
                     Srishti’s gift opens separately at{' '}
-                    <Link className="text-blush underline-offset-2 hover:underline" to="/for-you">
-                      /for-you
+                    <Link className="ink-link text-blush" to="/">
+                      /
                     </Link>
                     {' · '}
-                    <Link className="underline-offset-2 hover:underline" to="/admin">
+                    <Link className="ink-link" to="/admin">
                       Admin
                     </Link>
                   </p>
@@ -177,17 +174,17 @@ export default function HomePage() {
               exit={{ opacity: 0 }}
               transition={{ duration: 0.6, ease }}
             >
-              <p className="font-hand text-4xl text-ink">We’re sorry</p>
-              <p className="mt-4 font-serif text-[15px] italic leading-relaxed text-ink-soft">
-                We couldn’t find <span className="text-ink">{nameInput.trim() || 'that name'}</span> on
-                this notebook’s guest list. Only people Shankar invited can leave a page here.
+              <p className="panel-title font-hand text-ink">I don’t have that name</p>
+              <p className="quiet-copy mx-auto mt-4 font-serif italic text-ink-soft">
+                <span className="text-ink">{nameInput.trim() || 'That name'}</span> isn’t on the list
+                Shankar made. Only the people he asked can write in here.
               </p>
-              <p className="mt-3 font-serif text-sm italic text-ink-faint">
-                If this feels like a mistake, message him — he’ll add you with care.
+              <p className="mt-3 font-serif text-base italic text-ink-faint">
+                If he forgot you, tell him. He’ll add you.
               </p>
               <button
                 type="button"
-                className="btn btn-ghost mt-8"
+                className="btn btn-ghost mt-6"
                 onClick={() => {
                   setPhase('ask')
                   setNameInput('')
@@ -204,44 +201,43 @@ export default function HomePage() {
               className="text-center"
               initial={{ opacity: 0, y: 22 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, filter: 'blur(8px)' }}
+              exit={{ opacity: 0, filter: 'blur(3px)' }}
               transition={{ duration: 0.8, ease }}
             >
               <motion.p
-                className="font-sans text-[10px] font-semibold uppercase tracking-[0.35em] text-ink-faint"
-                initial={{ opacity: 0, letterSpacing: '0.65em' }}
-                animate={{ opacity: 1, letterSpacing: '0.35em' }}
-                transition={{ duration: 1, ease }}
+                className="font-hand text-[1.15rem] text-rose/70"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.8, ease }}
               >
-                Welcome
+                there you are
               </motion.p>
               <motion.h1
-                className="mt-4 font-hand text-5xl text-ink sm:text-6xl"
+                className="display-title mt-3 font-hand text-ink"
                 initial={{ opacity: 0, y: 18 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.12, duration: 0.85, ease }}
               >
-                Welcome, {firstName(viewer.name)}
+                {firstName(viewer.name)}
               </motion.h1>
               <motion.p
-                className="mx-auto mt-4 max-w-sm font-serif text-[15px] italic leading-relaxed text-ink-soft"
+                className="quiet-copy mx-auto mt-4 font-serif italic text-ink-soft"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
-                transition={{ delay: 0.35 }}
+                transition={{ delay: 0.35, duration: 0.7, ease }}
               >
-                A few gentle questions and your photo — then you can read what others wrote for
-                Srishti.
+                A photo, a few true things, then you can read what the others wrote. Her book is a
+                different door. This one is yours.
               </motion.p>
-              <motion.button
-                type="button"
-                className="btn btn-primary mt-9 px-8 py-3.5"
-                onClick={() => setPhase('app')}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.55 }}
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ type: 'tween', delay: 0.55, duration: 0.7, ease }}
               >
-                Begin
-              </motion.button>
+                <button type="button" className="btn btn-primary mt-6" onClick={() => setPhase('app')}>
+                  I’ll write
+                </button>
+              </motion.div>
             </motion.div>
           )}
         </AnimatePresence>

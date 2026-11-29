@@ -42,7 +42,7 @@ export default function SoftDivider({ className = '', tone = 'rose' }) {
         r="1.8"
         fill={stroke}
         opacity="0.55"
-        style={{ animationDelay: '520ms', animationDuration: '500ms' }}
+        style={{ animationDelay: '520ms', animationDuration: '720ms' }}
       />
     </svg>
   )

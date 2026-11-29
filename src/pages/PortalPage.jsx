@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import Atmosphere from '../components/Atmosphere'
 import ContributorHub from './ContributorHub'
 import SrishtiGiftPage from './SrishtiGiftPage'
 import { getByToken, listBook, rememberViewer } from '../lib/store'
@@ -23,7 +24,7 @@ export default function PortalPage() {
     try {
       const [book, me] = await Promise.all([listBook(), getByToken(token)])
       if (!me) {
-        setError('This link isn’t valid. Ask Shankar for your personal invitation.')
+        setError('This link isn’t yours. Ask Shankar for the one with your name on it.')
         setViewer(null)
         setPeople([])
         return
@@ -44,20 +45,28 @@ export default function PortalPage() {
 
   if (loading) {
     return (
-      <main className="flex min-h-[100dvh] items-center justify-center bg-[#f3ebe0] px-6">
-        <p className="font-hand text-3xl text-ink-soft">One moment…</p>
+      <main className="relative flex min-h-[100dvh] items-center justify-center overflow-hidden px-5 sm:px-8">
+        <div className="pointer-events-none absolute inset-0">
+          <Atmosphere intensity="light" mood="warm" />
+        </div>
+        <p className="status-line soft-wait relative z-10 font-hand text-ink-soft">One second…</p>
       </main>
     )
   }
 
   if (error || !viewer) {
     return (
-      <main className="mx-auto flex min-h-[100dvh] max-w-lg flex-col items-center justify-center px-6 text-center">
-        <p className="font-hand text-5xl text-ink">Hmm</p>
-        <p className="mt-3 font-serif text-sm italic text-ink-soft">{error}</p>
-        <Link to="/" className="btn btn-ghost mt-8">
-          Home
-        </Link>
+      <main className="relative flex min-h-[100dvh] items-center justify-center overflow-hidden px-5 text-center sm:px-8">
+        <div className="pointer-events-none absolute inset-0">
+          <Atmosphere intensity="light" mood="warm" />
+        </div>
+        <div className="relative z-10 max-w-[38rem]">
+          <p className="panel-title font-hand text-ink">That link doesn’t open</p>
+          <p className="quiet-copy mx-auto mt-4 font-serif italic text-ink-soft">{error}</p>
+          <Link to="/write" className="btn btn-ghost mt-6">
+            Home
+          </Link>
+        </div>
       </main>
     )
   }

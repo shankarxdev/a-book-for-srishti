@@ -1,29 +1,70 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
+import { cloneElement, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { motion, useReducedMotion } from 'motion/react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import SoftDivider from './SoftDivider'
-import { photoUrl } from '../lib/store'
+import { entryAnswerSections, facePhotoPath, pagePhotoPath, photoUrl, relationToHer, splitLetterSections } from '../lib/store'
 
-const flipEase = [0.65, 0, 0.35, 1]
-const riseEase = [0.2, 0.7, 0.2, 1]
+const riseEase = [0.22, 1, 0.36, 1]
+const TURN_MS = 820
 
-function useBookSize() {
-  const [size, setSize] = useState({ w: 320, h: 460 })
+function fitBook(vw, vh, slotH, controlsH) {
+  if (vw >= 768) {
+    const avail = slotH > 240 ? slotH : Math.max(420, vh - 156)
+    let pageH = Math.max(200, Math.floor(avail - controlsH))
+    let pageW = Math.min(500, Math.max(270, vw - 80))
+    pageW = Math.min(pageW, Math.floor(pageH / 1.2))
+    pageW = Math.max(270, pageW)
+    pageH = Math.min(pageH, Math.floor(pageW * 1.48))
+    return { w: pageW, h: pageH }
+  }
+
+  const maxW = vw < 640 ? Math.min(360, vw - 32) : Math.min(520, vw - 96)
+  const maxH = vw < 640 ? vh - 150 : vh - 180
+  const w = Math.max(300, maxW)
+  const h = Math.max(460, Math.min(w * 1.45, maxH))
+  return { w, h }
+}
+
+function useBookSize(rootRef) {
+  const [size, setSize] = useState(() =>
+    fitBook(
+      typeof window === 'undefined' ? 1200 : window.innerWidth,
+      typeof window === 'undefined' ? 800 : window.innerHeight,
+      0,
+      88,
+    ),
+  )
 
   useEffect(() => {
-    const calc = () => {
-      const vw = window.innerWidth
-      const vh = window.innerHeight
-      const maxW = vw < 640 ? Math.min(348, vw - 28) : Math.min(460, vw - 80)
-      const maxH = vw < 640 ? vh - 150 : vh - 180
-      const w = Math.max(288, maxW)
-      const h = Math.max(420, Math.min(w * 1.42, maxH))
-      setSize({ w, h })
+    const root = rootRef.current
+    const slot = root?.parentElement
+    const measure = () => {
+      const controls = root?.querySelector('.book-controls')
+      let controlsH = 88
+      if (controls) {
+        const style = getComputedStyle(controls)
+        controlsH =
+          controls.offsetHeight +
+          Number.parseFloat(style.marginTop || '0') +
+          Number.parseFloat(style.marginBottom || '0') +
+          6
+      }
+      const slotH = slot?.getBoundingClientRect().height || 0
+      setSize((prev) => {
+        const next = fitBook(window.innerWidth, window.innerHeight, slotH, controlsH)
+        if (Math.abs(prev.w - next.w) <= 1 && Math.abs(prev.h - next.h) <= 1) return prev
+        return next
+      })
     }
-    calc()
-    window.addEventListener('resize', calc)
-    return () => window.removeEventListener('resize', calc)
-  }, [])
+    measure()
+    const ro = new ResizeObserver(measure)
+    if (slot) ro.observe(slot)
+    window.addEventListener('resize', measure)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [rootRef])
 
   return size
 }
@@ -41,6 +82,7 @@ function chunkBody(body, maxChars = 280) {
       const nl = remaining.lastIndexOf('\n', maxChars)
       cut = nl > maxChars * 0.35 ? nl : maxChars
     }
+    if (cut <= 0) cut = maxChars
     chunks.push(remaining.slice(0, cut).trim())
     remaining = remaining.slice(cut).trim()
   }
@@ -48,99 +90,138 @@ function chunkBody(body, maxChars = 280) {
   return chunks
 }
 
-function parseSections(text) {
-  const sections = String(text || '')
-    .split(/\n\n+/)
-    .filter(Boolean)
-  const structured = sections.some((s) =>
-    /^(What I’ve learned from you|A memory I keep|What I want you to carry)/.test(s),
-  )
-  if (!structured) {
-    return chunkBody(text).map((body) => ({ title: '', body }))
+function takeChunk(text, maxChars) {
+  const value = String(text || '').trim()
+  if (!value) return ['', '']
+  if (value.length <= maxChars) return [value, '']
+  let cut = value.lastIndexOf(' ', maxChars)
+  if (cut < maxChars * 0.45) {
+    const nl = value.lastIndexOf('\n', maxChars)
+    cut = nl > maxChars * 0.35 ? nl : maxChars
   }
+  if (cut <= 0) cut = Math.min(maxChars, value.length)
+  return [value.slice(0, cut).trim(), value.slice(cut).trim()]
+}
 
-  const pages = []
-  for (const block of sections) {
-    const [title, ...rest] = block.split('\n')
-    const body = rest.join('\n').trim()
-    const chunks = chunkBody(body, 240)
-    if (!chunks.length) {
-      pages.push({ title, body: '' })
-      continue
-    }
-    chunks.forEach((chunk, i) => {
-      pages.push({ title: i === 0 ? title : '', body: chunk })
-    })
+function paginateAnswer(title, body, firstLimit = 150, nextLimit = 220) {
+  const opening = title ? firstLimit : firstLimit + 40
+  const [first, rest] = takeChunk(body, opening)
+  if (!first) return [{ title, continued: '', body: '' }]
+  const pages = [{ title, continued: '', body: first }]
+  let remaining = rest
+  while (remaining) {
+    const [chunk, next] = takeChunk(remaining, nextLimit)
+    if (!chunk || next === remaining) break
+    pages.push({ title: '', continued: title, body: chunk })
+    remaining = next
   }
   return pages
 }
 
-function Cover() {
+function parseSections(text, firstLimit, nextLimit) {
+  const sections = splitLetterSections(text)
+  if (!sections) {
+    return chunkBody(text, firstLimit + 40).map((body) => ({ title: '', continued: '', body }))
+  }
+
+  const pages = []
+  for (const section of sections) {
+    pages.push(...paginateAnswer(section.title, section.body, firstLimit, nextLimit))
+  }
+  return pages
+}
+
+function riseProps(instant, delay = 0, distance = 12) {
+  if (instant) return { initial: false }
+  return {
+    initial: { opacity: 0, y: distance },
+    animate: { opacity: 1, y: 0 },
+    transition: { delay, duration: 0.66, ease: riseEase },
+  }
+}
+
+function Answer({ section }) {
+  const heading = section.title || section.continued
   return (
-    <div className="gift-page gift-cover relative flex h-full flex-col items-center justify-end overflow-hidden px-6 pb-9 text-center text-paper sm:px-8 sm:pb-10">
+    <div className="w-full max-w-[24rem]">
+      {section.title ? (
+        <h3 className="book-q font-hand text-rose">{section.title}</h3>
+      ) : section.continued ? (
+        <div>
+          <p className="font-hand text-[1.05rem] leading-none text-rose/65">continued</p>
+          <h3 className="book-q mt-1 font-hand text-rose">
+            {section.continued}
+          </h3>
+        </div>
+      ) : null}
+      <p
+        className={`gift-answer whitespace-pre-wrap font-letter text-ink ${
+          heading ? 'mt-3' : ''
+        }`}
+      >
+        {section.body}
+      </p>
+    </div>
+  )
+}
+
+function Cover({ instant = false }) {
+  return (
+    <div className="gift-page gift-cover relative flex h-full flex-col items-center justify-end overflow-hidden px-5 pb-7 text-center text-paper sm:px-7 sm:pb-8">
       <img src="/srishti-cover.jpg" alt="" className="absolute inset-0 h-full w-full object-cover" />
       <div className="absolute inset-0 bg-gradient-to-t from-[#1f1713] via-[#2a201b]/70 to-[#2a201b]/20" />
-      <motion.div
-        className="relative"
-        initial={{ opacity: 0, y: 16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.7, ease: riseEase }}
-      >
-        <p className="font-hand text-lg tracking-wide text-paper/60">written for you</p>
-        <h1 className="mt-2 font-hand text-5xl leading-[0.92] sm:mt-3 sm:text-7xl">For Srishti</h1>
-        <p className="mx-auto mt-3 max-w-[16rem] font-letter text-[17px] leading-relaxed text-paper/80 sm:text-[18px]">
-          A notebook of love from the people who already miss your laugh.
+      <motion.div className="relative" {...riseProps(instant, 0, 16)}>
+        <p className="font-hand text-[1.15rem] tracking-wide text-paper/60">for my wife</p>
+        <h1 className="font-hand">For Srishti</h1>
+        <p className="mx-auto mt-3 max-w-[18rem] font-letter text-[17px] leading-relaxed text-paper/80 sm:text-[18px]">
+          They wrote this because they already miss you.
         </p>
-        <p className="mt-7 font-hand text-2xl text-blush-soft sm:mt-8">turn the page →</p>
+        <p className="book-sign mt-5 font-hand text-blush-soft">turn the page</p>
       </motion.div>
     </div>
   )
 }
 
-function Contents({ writers }) {
+function Contents({ writers, offset = 0, pageLabel, instant = false }) {
   return (
-    <div className="gift-page flex h-full flex-col overflow-hidden px-5 py-7 sm:px-8 sm:py-8">
-      <motion.p
-        className="font-hand text-base text-rose/70"
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.45, ease: riseEase }}
-      >
-        inside
+    <div className="gift-page book-pad flex h-full flex-col overflow-hidden px-5 py-6 sm:px-7 sm:py-7">
+      <motion.p className="font-hand text-[1.05rem] text-rose/70" {...riseProps(instant)}>
+        the pages
       </motion.p>
       <motion.h2
-        className="mt-1 font-hand text-4xl text-ink sm:text-5xl"
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.08, duration: 0.5, ease: riseEase }}
+        className="book-display mt-1 font-hand text-ink"
+        {...riseProps(instant, 0.08)}
       >
-        Who loves you here
+        Everyone who wrote
       </motion.h2>
+      {pageLabel ? <p className="mt-1 font-hand text-base text-rose/60">{pageLabel}</p> : null}
       <SoftDivider className="my-3" />
-      <ul className="grid grid-cols-2 gap-x-3 gap-y-3.5 content-start sm:gap-x-4 sm:gap-y-4">
+      <ul className="mt-1 flex min-h-0 flex-1 flex-col justify-evenly gap-1 overflow-hidden">
         {writers.map((w, i) => (
           <motion.li
             key={w.id}
-            className="flex min-w-0 items-center gap-2"
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.12 + i * 0.05, duration: 0.4, ease: riseEase }}
+            className="flex min-w-0 items-baseline gap-2"
+            {...riseProps(instant, 0.12 + i * 0.05, 8)}
           >
-            <div className="h-9 w-9 shrink-0 overflow-hidden rounded-xl bg-paper-2 shadow-sm ring-2 ring-white/80 sm:h-10 sm:w-10">
-              {photoUrl(w.entry?.photo_path) ? (
-                <img src={photoUrl(w.entry.photo_path)} alt="" className="h-full w-full object-cover" />
+            <span className="w-6 shrink-0 font-hand text-lg text-rose/70">
+              {String(offset + i + 1).padStart(2, '0')}
+            </span>
+            <div className="h-7 w-7 shrink-0 self-center overflow-hidden rounded-full bg-paper-2 ring-2 ring-white">
+              {photoUrl(facePhotoPath(w.entry)) ? (
+                <img src={photoUrl(facePhotoPath(w.entry))} alt="" className="h-full w-full object-cover" />
               ) : (
-                <div className="flex h-full w-full items-center justify-center font-hand text-lg text-ink-faint">
+                <div className="flex h-full w-full items-center justify-center font-hand text-sm text-ink-faint">
                   {w.name.slice(0, 1)}
                 </div>
               )}
             </div>
-            <div className="min-w-0">
-              <p className="truncate font-hand text-xl leading-none text-ink sm:text-2xl">{w.name}</p>
-              <p className="mt-0.5 truncate font-letter text-[12px] text-ink-faint">
-                {w.entry?.relation_note || 'with love'}
-              </p>
-            </div>
+            <p className="shrink-0 font-hand text-[1.4rem] leading-none text-ink sm:text-[1.55rem]">
+              {w.name.split(' ')[0]}
+            </p>
+            <span className="mb-[0.35em] h-px min-w-4 flex-1 border-b border-dotted border-rose/35" />
+            <p className="max-w-[7rem] truncate text-right font-letter text-[13px] text-ink-faint">
+              {relationToHer(w.entry) || 'with love'}
+            </p>
           </motion.li>
         ))}
       </ul>
@@ -148,19 +229,25 @@ function Contents({ writers }) {
   )
 }
 
-function LetterOpen({ person, section, pageLabel }) {
-  const photo = photoUrl(person.entry?.photo_path)
+function LetterOpen({ person, section, pageLabel, instant = false }) {
+  const together = Boolean(person.entry?.with_photo_path)
+  const photo = photoUrl(pagePhotoPath(person.entry))
   return (
-    <div className="gift-page flex h-full flex-col overflow-hidden px-5 py-6 sm:px-8 sm:py-8">
-      <motion.div
-        className="flex items-center gap-3"
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, ease: riseEase }}
-      >
-        <div className="letter-polaroid shrink-0 !h-[4.4rem] !w-[3.85rem] !p-1.5 sm:!h-[5.2rem] sm:!w-[4.5rem]">
+    <div className="gift-page book-pad flex h-full flex-col overflow-hidden px-5 py-6 sm:px-7 sm:py-7">
+      <motion.div className="flex items-center gap-3" {...riseProps(instant)}>
+        <div
+          className={
+            together
+              ? 'letter-polaroid shrink-0 !h-[5.15rem] !w-[7.35rem] !p-1.5 sm:!h-[5.85rem] sm:!w-[8.5rem]'
+              : 'letter-polaroid shrink-0 !h-[4.4rem] !w-[3.85rem] !p-1.5 sm:!h-[5.2rem] sm:!w-[4.5rem]'
+          }
+        >
           {photo ? (
-            <img src={photo} alt="" className="h-full w-full object-cover" />
+            <img
+              src={photo}
+              alt=""
+              className={together ? 'h-full w-full bg-paper-2 object-contain' : 'h-full w-full object-cover'}
+            />
           ) : (
             <div className="flex h-full w-full items-center justify-center bg-paper-2 font-hand text-2xl text-ink-faint">
               {person.name.slice(0, 1)}
@@ -168,170 +255,117 @@ function LetterOpen({ person, section, pageLabel }) {
           )}
         </div>
         <div className="min-w-0">
-          <h2 className="font-hand text-[1.85rem] leading-none text-ink sm:text-4xl">{person.name}</h2>
-          <p className="mt-1.5 font-letter text-[14px] text-ink-soft">
-            {person.entry?.relation_note || 'A page for you'}
+          <h2 className="book-name font-hand text-ink">{person.name}</h2>
+          <p className="mt-1 font-letter text-base leading-snug text-ink-soft">
+            {relationToHer(person.entry) || 'for you'}
           </p>
-          {pageLabel && <p className="mt-1 font-hand text-sm text-rose/60">{pageLabel}</p>}
+          {pageLabel && <p className="mt-1.5 font-hand text-base text-rose/60">{pageLabel}</p>}
         </div>
       </motion.div>
-      <SoftDivider className="my-3.5" />
-      <motion.div
-        className="min-h-0 flex-1"
-        initial={{ opacity: 0, y: 14 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.15, duration: 0.55, ease: riseEase }}
-      >
-        {section.title ? (
-          <p className="font-hand text-[1.3rem] leading-tight text-rose sm:text-[1.45rem]">{section.title}</p>
-        ) : null}
-        <p
-          className={`whitespace-pre-wrap font-letter text-[16px] leading-[1.65] text-ink sm:text-[17px] ${
-            section.title ? 'mt-2' : ''
-          }`}
-        >
-          {section.body}
-        </p>
+      <SoftDivider className="my-3" />
+      <motion.div className="min-h-0 flex-1 overflow-hidden" {...riseProps(instant, 0.15, 14)}>
+        <Answer section={section} />
       </motion.div>
-      <motion.p
-        className="mt-auto pt-3 font-hand text-xl text-rose/75 sm:text-2xl"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 0.35, duration: 0.5 }}
-      >
-        — with love
+      <motion.p className="book-sign mt-auto pt-3 font-hand text-rose/75" {...riseProps(instant, 0.35, 0)}>
+        — for you
       </motion.p>
     </div>
   )
 }
 
-function LetterContinue({ person, section, pageLabel }) {
+function LetterContinue({ person, section, pageLabel, instant = false }) {
   return (
-    <div className="gift-page flex h-full flex-col overflow-hidden px-5 py-7 sm:px-8 sm:py-8">
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.45, ease: riseEase }}
-      >
-        <p className="font-hand text-base text-rose/70">{person.name}</p>
-        <p className="mt-0.5 font-hand text-sm text-ink-faint">{pageLabel}</p>
+    <div className="gift-page book-pad flex h-full flex-col overflow-hidden px-5 py-6 sm:px-7 sm:py-7">
+      <motion.div {...riseProps(instant)}>
+        <p className="book-name font-hand text-rose/70">{person.name}</p>
+        <p className="mt-1 font-hand text-base text-ink-faint">{pageLabel}</p>
       </motion.div>
-      <SoftDivider className="my-3.5" />
-      <motion.div
-        className="min-h-0 flex-1"
-        initial={{ opacity: 0, y: 14 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.12, duration: 0.55, ease: riseEase }}
-      >
-        {section.title ? (
-          <p className="font-hand text-[1.3rem] leading-tight text-rose sm:text-[1.45rem]">{section.title}</p>
-        ) : null}
-        <p
-          className={`whitespace-pre-wrap font-letter text-[16px] leading-[1.65] text-ink sm:text-[17px] ${
-            section.title ? 'mt-2' : ''
-          }`}
-        >
-          {section.body}
-        </p>
+      <SoftDivider className="my-3" />
+      <motion.div className="min-h-0 flex-1 overflow-hidden" {...riseProps(instant, 0.12, 14)}>
+        <Answer section={section} />
       </motion.div>
-      <p className="mt-auto pt-3 font-hand text-xl text-rose/70">…</p>
+      <p className="book-sign mt-auto pt-3 font-hand text-rose/70">…</p>
     </div>
   )
 }
 
-function Closing({ cue }) {
+function Closing({ cue, instant = false }) {
   return (
-    <div className="gift-page flex h-full flex-col items-center justify-center overflow-hidden px-7 text-center sm:px-8">
-      <motion.p
-        className="font-hand text-lg text-rose/70"
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.45, ease: riseEase }}
-      >
-        keep us close
+    <div className="gift-page book-pad flex h-full flex-col items-center justify-center overflow-hidden px-5 text-center sm:px-7">
+      <motion.p className="font-hand text-[1.15rem] text-rose/70" {...riseProps(instant)}>
+        don’t put us away
       </motion.p>
-      <motion.h2
-        className="mt-2 font-hand text-4xl text-ink sm:text-6xl"
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.1, duration: 0.55, ease: riseEase }}
-      >
-        You are so loved
+      <motion.h2 className="book-display mt-2 font-hand text-ink" {...riseProps(instant, 0.1)}>
+        We meant it
       </motion.h2>
-      <SoftDivider className="my-5" />
+      <SoftDivider className="my-4" />
       <motion.p
-        className="max-w-sm font-letter text-[17px] leading-relaxed text-ink-soft sm:text-[18px]"
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.2, duration: 0.55, ease: riseEase }}
+        className="max-w-[20rem] font-letter text-[17px] leading-relaxed text-ink-soft sm:text-[18px]"
+        {...riseProps(instant, 0.2)}
       >
-        Whenever Canada feels new, open these pages. We are still right here.
+        When the apartment goes quiet, we’re in here. Call if you want the real voice.
       </motion.p>
       {cue && (
-        <motion.p
-          className="mt-8 font-hand text-2xl text-rose/80 sm:text-3xl"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.45, duration: 0.6 }}
-        >
-          one more breath…
+        <motion.p className="book-sign mt-5 font-hand text-rose/80" {...riseProps(instant, 0.45, 0)}>
+          then come back out
         </motion.p>
       )}
     </div>
   )
 }
 
-function pageVariants(dir) {
-  const forward = dir > 0
-  return {
-    enter: {
-      rotateY: forward ? -108 : 108,
-      opacity: 0.2,
-      scale: 0.985,
-      filter: 'brightness(0.78)',
-      zIndex: 1,
-    },
-    center: {
-      rotateY: 0,
-      opacity: 1,
-      scale: 1,
-      filter: 'brightness(1)',
-      zIndex: 2,
-    },
-    exit: {
-      rotateY: forward ? 96 : -96,
-      opacity: 0,
-      scale: 0.98,
-      filter: 'brightness(0.7)',
-      zIndex: 3,
-    },
-  }
+function renderSlide(slide, instant) {
+  if (!instant) return slide.node
+  return cloneElement(slide.node, { instant: true })
 }
 
 export default function GiftBook({ people = [], onReachEnd }) {
+  const reduceMotion = useReducedMotion()
+  const rootRef = useRef(null)
   const writers = useMemo(
     () => people.filter((p) => p.role === 'contributor' && p.entry),
     [people],
   )
 
   const [closingCue, setClosingCue] = useState(false)
-  const [turning, setTurning] = useState(false)
+  const { w, h } = useBookSize(rootRef)
 
   const slides = useMemo(() => {
-    const list = [
-      { id: 'cover', node: <Cover /> },
-      { id: 'contents', node: <Contents writers={writers} /> },
-    ]
+    const firstLimit = h < 540 ? 112 : 150
+    const nextLimit = h < 540 ? 165 : 220
+    const namesPerPage = Math.max(4, Math.min(8, Math.floor((h - 156) / 52)))
+    const namePages = []
+    for (let i = 0; i < writers.length; i += namesPerPage) {
+      namePages.push(writers.slice(i, i + namesPerPage))
+    }
+    if (!namePages.length) namePages.push([])
+
+    const list = [{ id: 'cover', node: <Cover /> }]
+    namePages.forEach((group, page) => {
+      list.push({
+        id: `contents-${page}`,
+        node: (
+          <Contents
+            writers={group}
+            offset={page * namesPerPage}
+            pageLabel={namePages.length > 1 ? `${page + 1} of ${namePages.length}` : ''}
+          />
+        ),
+      })
+    })
 
     for (const person of writers) {
-      const sections = parseSections(person.entry?.body || '')
+      const fromColumns = entryAnswerSections(person.entry)
+      const sections = fromColumns
+        ? fromColumns.flatMap((section) => paginateAnswer(section.title, section.body, firstLimit, nextLimit))
+        : parseSections(person.entry?.body || '', firstLimit, nextLimit)
       if (!sections.length) {
         list.push({
           id: `${person.id}-empty`,
           node: (
             <LetterOpen
               person={person}
-              section={{ title: '', body: 'A quiet page, waiting for more words.' }}
+              section={{ title: '', body: 'This page is still empty. They’re writing it.' }}
             />
           ),
         })
@@ -353,45 +387,93 @@ export default function GiftBook({ people = [], onReachEnd }) {
 
     list.push({ id: 'closing', node: <Closing cue={closingCue} /> })
     return list
-  }, [writers, closingCue])
+  }, [writers, closingCue, h])
 
-  const { w, h } = useBookSize()
   const [index, setIndex] = useState(0)
-  const [dir, setDir] = useState(1)
+  const [turn, setTurn] = useState(null)
+  const [fade, setFade] = useState(false)
   const pointer = useRef({ x: 0, y: 0, active: false })
   const endFired = useRef(false)
-  const busy = useRef(false)
+  const turnRef = useRef(null)
+  const pageIndex = Math.min(index, Math.max(0, slides.length - 1))
+  const pageRef = useRef(pageIndex)
+  pageRef.current = pageIndex
+
+  useEffect(() => {
+    turnRef.current = turn
+  }, [turn])
+
+  const finish = useCallback((completed) => {
+    if (!completed || turnRef.current !== completed) return
+    turnRef.current = null
+    setTurn(null)
+    setIndex(completed.to)
+  }, [])
+
+  useEffect(() => {
+    if (!turn || turn.phase !== 'prep') return
+    let alive = true
+    const frame = requestAnimationFrame(() => {
+      const leaf = document.querySelector('.book-leaf')
+      if (leaf && turn.dir < 0) {
+        leaf.classList.remove('is-instant')
+        void leaf.offsetWidth
+      }
+      requestAnimationFrame(() => {
+        if (!alive) return
+        setTurn((current) => {
+          if (!current || current.phase !== 'prep') return current
+          const running = { ...current, phase: 'run' }
+          turnRef.current = running
+          return running
+        })
+      })
+    })
+    return () => {
+      alive = false
+      cancelAnimationFrame(frame)
+    }
+  }, [turn])
+
+  useEffect(() => {
+    if (!turn || turn.phase !== 'run') return
+    const completed = turn
+    const timer = window.setTimeout(() => finish(completed), TURN_MS + 140)
+    return () => window.clearTimeout(timer)
+  }, [turn, finish])
 
   const go = useCallback(
     (next) => {
-      if (busy.current) return
+      if (turnRef.current) return
+      const current = pageRef.current
       const clamped = Math.max(0, Math.min(slides.length - 1, next))
-      if (clamped === index) return
-      busy.current = true
-      setTurning(true)
-      setDir(clamped > index ? 1 : -1)
-      setIndex(clamped)
-      window.setTimeout(() => {
-        busy.current = false
-        setTurning(false)
-      }, 860)
+      if (clamped === current) return
       if (clamped === slides.length - 1 && onReachEnd && !endFired.current) {
         endFired.current = true
         setClosingCue(true)
         window.setTimeout(() => onReachEnd(), 2000)
       }
+      if (reduceMotion) {
+        setFade(true)
+        setIndex(clamped)
+        window.setTimeout(() => setFade(false), 200)
+        return
+      }
+      const nextTurn = { from: current, to: clamped, dir: clamped > current ? 1 : -1, phase: 'prep' }
+      turnRef.current = nextTurn
+      setTurn(nextTurn)
     },
-    [index, slides.length, onReachEnd],
+    [slides.length, onReachEnd, reduceMotion],
   )
 
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key === 'ArrowRight') go(index + 1)
-      if (e.key === 'ArrowLeft') go(index - 1)
+      if (e.key === 'ArrowRight') go(pageRef.current + 1)
+      if (e.key === 'ArrowLeft') go(pageRef.current - 1)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [go, index])
+  }, [go])
 
   const onPointerDown = (e) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return
@@ -404,79 +486,96 @@ export default function GiftBook({ people = [], onReachEnd }) {
     const dx = e.clientX - pointer.current.x
     const dy = e.clientY - pointer.current.y
     if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.2) return
-    if (dx < 0) go(index + 1)
-    else go(index - 1)
+    if (dx < 0) go(pageRef.current + 1)
+    else go(pageRef.current - 1)
   }
 
+  const onLeafTransitionEnd = (e) => {
+    if (e.propertyName !== 'rotate' || e.target !== e.currentTarget) return
+    finish(turnRef.current)
+  }
+
+  const baseIndex = !turn ? pageIndex : turn.dir > 0 ? turn.to : turn.from
+  const leafIndex = turn ? (turn.dir > 0 ? turn.from : turn.to) : null
+  const leafTurned = Boolean(turn) && (turn.dir > 0 ? turn.phase === 'run' : turn.phase === 'prep')
+  const leafInstant = Boolean(turn) && turn.dir < 0 && turn.phase === 'prep'
+  const stageTurn =
+    turn?.phase === 'run' ? (turn.dir > 0 ? 'is-turning-forward' : 'is-turning-back') : ''
+  const busy = Boolean(turn)
+
   return (
-    <div className="relative mx-auto flex w-full flex-col items-center select-none">
-      <div
-        className="book-stage relative overflow-hidden"
-        style={{ width: w, height: h }}
-        onPointerDown={onPointerDown}
-        onPointerUp={onPointerUp}
-        onPointerCancel={() => {
-          pointer.current.active = false
-        }}
-      >
+    <div ref={rootRef} className="book-fit relative mx-auto flex w-full max-w-full flex-col items-center select-none">
+      <div className="relative" style={{ width: w, height: h }}>
         <div className="pointer-events-none absolute -inset-6 -z-10 rounded-[45%] bg-[radial-gradient(ellipse,rgb(42_35_28/0.22),transparent_68%)] blur-2xl sm:-inset-10" />
         <div className="pointer-events-none absolute -bottom-4 left-1/2 h-8 w-[70%] -translate-x-1/2 rounded-full bg-rose/20 blur-xl" />
 
-        <AnimatePresence initial={false} custom={dir}>
-          <motion.div
-            key={slides[index].id}
-            custom={dir}
-            className="absolute inset-0 will-change-transform"
-            variants={pageVariants(dir)}
-            initial="enter"
-            animate="center"
-            exit="exit"
-            transition={{ duration: 0.82, ease: flipEase }}
-            style={{
-              transformOrigin: dir > 0 ? 'left center' : 'right center',
-              transformStyle: 'preserve-3d',
-              backfaceVisibility: 'hidden',
-            }}
-          >
-            <div
-              className={`book-page-shadow h-full w-full overflow-hidden rounded-r-2xl rounded-l-[6px] ring-1 ring-ink/10 ${
-                turning ? 'book-page-turning' : ''
-              }`}
-            >
-              {slides[index].node}
+        <div
+          className={`book-viewport${h < 540 ? ' is-short' : ''}`}
+          style={{ width: w, height: h }}
+          onPointerDown={onPointerDown}
+          onPointerUp={onPointerUp}
+          onPointerCancel={() => {
+            pointer.current.active = false
+          }}
+        >
+          <div className={`book-stage ${stageTurn}`}>
+            <div className="book-sheet">
+              <div
+                className={`book-page-shadow h-full w-full overflow-hidden rounded-r-2xl rounded-l-[6px] ring-1 ring-ink/10 ${
+                  fade ? 'is-fading' : ''
+                }`}
+              >
+                {renderSlide(slides[baseIndex], Boolean(turn))}
+              </div>
             </div>
-          </motion.div>
-        </AnimatePresence>
+
+            <div className="book-cast" aria-hidden="true" />
+
+            {leafIndex != null && (
+              <div
+                className={`book-leaf${leafTurned ? ' is-turned' : ''}${leafInstant ? ' is-instant' : ''}`}
+                onTransitionEnd={onLeafTransitionEnd}
+              >
+                <div className="book-leaf-face">
+                  <div className="book-page-shadow h-full w-full overflow-hidden rounded-r-2xl rounded-l-[6px] ring-1 ring-ink/10">
+                    {renderSlide(slides[leafIndex], true)}
+                  </div>
+                  <div className="book-leaf-shade" aria-hidden="true" />
+                </div>
+              </div>
+            )}
+
+            <div className="book-spine" aria-hidden="true" />
+          </div>
+        </div>
       </div>
 
-      <div className="mt-6 flex items-center gap-3 sm:mt-8 sm:gap-4">
-        <motion.button
-          type="button"
-          className="btn btn-ghost h-11 w-11 rounded-full p-0 sm:h-12 sm:w-12 disabled:opacity-30"
-          disabled={index === 0 || turning}
-          onClick={() => go(index - 1)}
-          aria-label="Previous page"
-          whileHover={{ scale: 1.05 }}
-          whileTap={{ scale: 0.96 }}
-        >
-          <ChevronLeft className="h-5 w-5" />
-        </motion.button>
-        <p className="min-w-[4.5rem] text-center font-hand text-xl text-ink-soft sm:text-2xl">
-          {index + 1} / {slides.length}
-        </p>
-        <motion.button
-          type="button"
-          className="btn btn-ghost h-11 w-11 rounded-full p-0 sm:h-12 sm:w-12 disabled:opacity-30"
-          disabled={index === slides.length - 1 || turning}
-          onClick={() => go(index + 1)}
-          aria-label="Next page"
-          whileHover={{ scale: 1.05 }}
-          whileTap={{ scale: 0.96 }}
-        >
-          <ChevronRight className="h-5 w-5" />
-        </motion.button>
+      <div className="book-controls mt-4 flex flex-col items-center">
+        <div className="flex items-center gap-3 sm:gap-4">
+          <button
+            type="button"
+            className="btn btn-ghost book-nav book-nav-prev h-11 w-11 rounded-full p-0 sm:h-12 sm:w-12 disabled:opacity-30"
+            disabled={pageIndex === 0 || busy}
+            onClick={() => go(pageIndex - 1)}
+            aria-label="Previous page"
+          >
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+          <p className="min-w-[4.5rem] text-center font-hand text-[1.2rem] text-ink-soft sm:text-[1.35rem]">
+            {pageIndex + 1} / {slides.length}
+          </p>
+          <button
+            type="button"
+            className="btn btn-ghost book-nav book-nav-next h-11 w-11 rounded-full p-0 sm:h-12 sm:w-12 disabled:opacity-30"
+            disabled={pageIndex === slides.length - 1 || busy}
+            onClick={() => go(pageIndex + 1)}
+            aria-label="Next page"
+          >
+            <ChevronRight className="h-5 w-5" />
+          </button>
+        </div>
+        <p className="mt-2 font-letter text-base text-ink-faint">Swipe, or use the arrows</p>
       </div>
-      <p className="mt-3 font-letter text-sm text-ink-faint">Swipe or tap the arrows to turn the page</p>
     </div>
   )
 }

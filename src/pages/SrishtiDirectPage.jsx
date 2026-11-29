@@ -4,8 +4,8 @@ import SrishtiGiftPage from './SrishtiGiftPage'
 import { listBook } from '../lib/store'
 
 /**
- * Srishti's private gift URL — no name gate.
- * Share only: /for-you
+ * Srishti's private gift — no name gate.
+ * Share: /  (/for-you still redirects here.)
  */
 export default function SrishtiDirectPage() {
   const [people, setPeople] = useState([])
@@ -31,12 +31,12 @@ export default function SrishtiDirectPage() {
 
   if (loading) {
     return (
-      <main className="relative flex min-h-[100dvh] items-center justify-center overflow-hidden">
+      <main className="relative flex min-h-[100dvh] items-center justify-center overflow-hidden px-5 sm:px-8">
         <div className="pointer-events-none absolute inset-0">
           <Atmosphere intensity="light" />
         </div>
-        <p className="relative z-10 animate-pulse font-hand text-3xl text-ink-soft sm:text-4xl">
-          Opening something soft…
+        <p className="status-line soft-wait relative z-10 font-hand text-ink-soft">
+          Opening your book…
         </p>
       </main>
     )
@@ -44,11 +44,11 @@ export default function SrishtiDirectPage() {
 
   if (error) {
     return (
-      <main className="relative flex min-h-[100dvh] items-center justify-center overflow-hidden px-6 text-center">
+      <main className="relative flex min-h-[100dvh] items-center justify-center overflow-hidden px-5 text-center sm:px-8">
         <div className="pointer-events-none absolute inset-0">
           <Atmosphere intensity="light" />
         </div>
-        <p className="relative z-10 font-serif italic text-ink-soft">{error}</p>
+        <p className="quiet-copy relative z-10 font-serif italic text-ink-soft">{error}</p>
       </main>
     )
   }
