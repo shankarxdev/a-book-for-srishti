@@ -26,7 +26,7 @@ npm run dev
 ```
 
 - Open `/for-you` for Srishti’s gift  
-- Open `/` and type `Dishaani` / `Rohit` / `শঙ্কর` for contributors  
+- Open `/` and type `Dishani` / `Srijani` / `Shankar` for contributors  
 - `/admin` — password default `srishti`
 
 ## Production (Supabase)

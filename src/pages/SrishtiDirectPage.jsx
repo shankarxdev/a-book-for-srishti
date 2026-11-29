@@ -33,7 +33,7 @@ export default function SrishtiDirectPage() {
     return (
       <main className="relative flex min-h-[100dvh] items-center justify-center overflow-hidden">
         <div className="pointer-events-none absolute inset-0">
-          <Atmosphere density={22} motes={40} softHearts />
+          <Atmosphere intensity="light" />
         </div>
         <p className="relative z-10 animate-pulse font-hand text-3xl text-ink-soft sm:text-4xl">
           Opening something soft…
@@ -46,7 +46,7 @@ export default function SrishtiDirectPage() {
     return (
       <main className="relative flex min-h-[100dvh] items-center justify-center overflow-hidden px-6 text-center">
         <div className="pointer-events-none absolute inset-0">
-          <Atmosphere density={14} motes={24} />
+          <Atmosphere intensity="light" />
         </div>
         <p className="relative z-10 font-serif italic text-ink-soft">{error}</p>
       </main>

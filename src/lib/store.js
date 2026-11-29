@@ -42,12 +42,16 @@ export function normalizePersonName(value) {
 }
 
 const NAME_ALIASES = {
-  shankar: ['shankar', 'শঙ্কর'],
-  srishti: ['srishti', 'sristhi', 'শ্রেষ্ঠী', 'সৃষ্টি'],
-  sancharina: ['sancharina', 'সঞ্চারিণা'],
-  dishaani: ['dishaani', 'disha'],
-  srijoni: ['srijoni'],
-  rohit: ['rohit'],
+  shankar: ['shankar'],
+  srishti: ['srishti', 'sristhi'],
+  sancharina: ['sancharina'],
+  dishani: ['dishani', 'dishaani', 'disha'],
+  srijani: ['srijani', 'srijoni'],
+  srijonee: ['srijonee'],
+  srimoyee: ['srimoyee'],
+  sandesh: ['sandesh'],
+  gulluri: ['gulluri'],
+  susmit: ['susmit'],
 }
 
 function aliasKeysFor(input) {

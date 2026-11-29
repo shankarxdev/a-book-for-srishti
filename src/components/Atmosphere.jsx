@@ -1,6 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
-
-const GiftScene3D = lazy(() => import('./GiftScene3D'))
+import { useEffect, useMemo, useState } from 'react'
 
 function usePrefersReducedMotion() {
   const [reduced, setReduced] = useState(false)
@@ -14,62 +12,62 @@ function usePrefersReducedMotion() {
   return reduced
 }
 
-function CssFallback({ density = 18, motes = 10 }) {
+/**
+ * Soft living atmosphere — petals, sparkles, drifting light.
+ * Hearts are rare accents, not the whole scene.
+ */
+export default function Atmosphere({ intensity = 'full' } = {}) {
+  const reduced = usePrefersReducedMotion()
+  const light = intensity === 'light'
+
   const petals = useMemo(
     () =>
-      Array.from({ length: Math.min(density, 16) }, (_, i) => ({
-        id: i,
-        left: `${(i * 17 + 5) % 96}%`,
-        delay: `${(i % 11) * 0.55}s`,
-        duration: `${12 + (i % 8) * 1.4}s`,
-        size: 6 + (i % 6) * 2.2,
-        drift: (i % 2 === 0 ? 1 : -1) * (22 + (i % 5) * 14),
-        hue: i % 3 === 0 ? 'blush' : i % 3 === 1 ? 'sage' : 'gold',
+      Array.from({ length: light ? 8 : 16 }, (_, i) => ({
+        id: `p${i}`,
+        left: `${(i * 13 + 7) % 96}%`,
+        delay: `${(i % 9) * 0.7}s`,
+        dur: `${11 + (i % 7)}s`,
+        size: 7 + (i % 5) * 2.2,
+        drift: (i % 2 === 0 ? 1 : -1) * (18 + (i % 5) * 12),
+        hue: i % 3 === 0 ? 'blush' : i % 3 === 1 ? 'rose' : 'gold',
+        opacity: 0.28 + (i % 4) * 0.08,
       })),
-    [density],
+    [light],
   )
 
-  return (
-    <>
-      {petals.map((p) => (
-        <span
-          key={p.id}
-          className={`petal petal-${p.hue}`}
-          style={{
-            left: p.left,
-            width: p.size,
-            height: p.size * 1.4,
-            animationDelay: p.delay,
-            animationDuration: p.duration,
-            '--drift': `${p.drift}px`,
-          }}
-        />
-      ))}
-      {Array.from({ length: Math.min(motes, 8) }, (_, i) => (
-        <span
-          key={i}
-          className="mote"
-          style={{
-            left: `${(i * 23 + 11) % 92}%`,
-            bottom: `${(i * 13) % 55}%`,
-            width: 2 + (i % 3),
-            height: 2 + (i % 3),
-            animationDelay: `${i * 0.9}s`,
-            animationDuration: `${14 + (i % 5) * 2}s`,
-            '--drift': `${(i % 2 === 0 ? 1 : -1) * 12}px`,
-          }}
-        />
-      ))}
-    </>
+  const sparkles = useMemo(
+    () =>
+      Array.from({ length: light ? 8 : 18 }, (_, i) => ({
+        id: `s${i}`,
+        left: `${(i * 19 + 5) % 94}%`,
+        top: `${(i * 17 + 9) % 86}%`,
+        delay: `${(i % 8) * 0.55}s`,
+        dur: `${2.8 + (i % 5) * 0.7}s`,
+        size: 2 + (i % 3),
+      })),
+    [light],
   )
-}
 
-/** Soft living room — Three.js petals/motes over a warm paper wash */
-export default function Atmosphere({ density = 28, motes = 55, softHearts = false }) {
-  const reduced = usePrefersReducedMotion()
-  const isMobile = typeof window !== 'undefined' && window.innerWidth < 640
-  const petalCount = isMobile ? Math.min(density, 18) : density
-  const moteCount = isMobile ? Math.min(motes, 36) : motes
+  const floats = useMemo(
+    () =>
+      (light
+        ? [
+            { left: '14%', top: '26%', kind: 'dot', size: 8, delay: '0s', dur: '14s', drift: 16 },
+            { left: '78%', top: '34%', kind: 'ring', size: 14, delay: '2s', dur: '16s', drift: -12 },
+            { left: '48%', top: '70%', kind: 'heart', size: 11, delay: '5s', dur: '15s', drift: 10 },
+          ]
+        : [
+            { left: '10%', top: '20%', kind: 'dot', size: 9, delay: '0s', dur: '15s', drift: 20 },
+            { left: '84%', top: '22%', kind: 'ring', size: 16, delay: '1.8s', dur: '17s', drift: -18 },
+            { left: '22%', top: '58%', kind: 'petal', size: 12, delay: '3.5s', dur: '14s', drift: 14 },
+            { left: '70%', top: '62%', kind: 'heart', size: 12, delay: '0.8s', dur: '18s', drift: -16 },
+            { left: '52%', top: '14%', kind: 'dot', size: 7, delay: '4.2s', dur: '13s', drift: 11 },
+            { left: '38%', top: '78%', kind: 'ring', size: 13, delay: '6s', dur: '16s', drift: -10 },
+            { left: '90%', top: '70%', kind: 'petal', size: 10, delay: '2.6s', dur: '15s', drift: 9 },
+          ]
+      ).map((f, i) => ({ ...f, id: i })),
+    [light],
+  )
 
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
@@ -77,11 +75,11 @@ export default function Atmosphere({ density = 28, motes = 55, softHearts = fals
         className="absolute inset-0"
         style={{
           background: `
-            radial-gradient(ellipse 90% 70% at 18% -5%, rgb(255 250 240 / 0.98), transparent 52%),
-            radial-gradient(ellipse 70% 55% at 88% 8%, rgb(217 163 150 / 0.28), transparent 48%),
-            radial-gradient(ellipse 60% 50% at 50% 105%, rgb(125 139 116 / 0.16), transparent 50%),
-            radial-gradient(ellipse 50% 40% at 70% 60%, rgb(214 174 98 / 0.08), transparent 55%),
-            linear-gradient(168deg, #faf3e9 0%, #f4ebe0 42%, #ebe0d0 100%)
+            radial-gradient(circle 42% at 58% 42%, rgb(236 236 240 / 0.7), transparent 62%),
+            radial-gradient(circle 34% at 48% 58%, rgb(228 228 234 / 0.55), transparent 60%),
+            radial-gradient(ellipse 48% 36% at -8% -10%, rgb(232 58 79 / 0.55), transparent 58%),
+            radial-gradient(circle 26% at 110% 108%, rgb(232 58 79 / 0.5), transparent 60%),
+            linear-gradient(180deg, #ffffff 0%, #fff8f9 55%, #ffeef1 100%)
           `,
         }}
       />
@@ -89,20 +87,68 @@ export default function Atmosphere({ density = 28, motes = 55, softHearts = fals
         className="absolute inset-0"
         style={{
           background:
-            'radial-gradient(ellipse 75% 70% at 50% 45%, transparent 40%, rgb(42 35 28 / 0.07) 100%)',
+            'radial-gradient(ellipse 75% 70% at 50% 45%, transparent 48%, rgb(232 58 79 / 0.04) 100%)',
         }}
       />
-      <div className="orb-breathe absolute left-[-12%] top-[12%] h-72 w-72 rounded-full bg-blush/15 blur-3xl" />
-      <div className="orb-breathe-slow absolute right-[-10%] top-[38%] h-80 w-80 rounded-full bg-sage/14 blur-3xl" />
+
+      <div className="orb-breathe absolute left-[-14%] top-[8%] h-80 w-80 rounded-full bg-love/18 blur-3xl" />
+      <div className="orb-breathe-slow absolute right-[-12%] top-[36%] h-[22rem] w-[22rem] rounded-full bg-rose/16 blur-3xl" />
+      <div className="orb-breathe absolute bottom-[-10%] left-[28%] h-64 w-64 rounded-full bg-blush/20 blur-3xl" />
+      <div className="orb-breathe-slow absolute left-[55%] top-[8%] h-48 w-48 rounded-full bg-love/10 blur-3xl" />
+
+      {!reduced && <div className="ambient-shimmer absolute inset-0" />}
+      {!reduced && <div className="ambient-aurora absolute inset-0" />}
       <div className="paper-grain" />
 
-      {reduced ? (
-        <CssFallback density={petalCount} motes={moteCount} />
-      ) : (
-        <Suspense fallback={<CssFallback density={petalCount} motes={moteCount} />}>
-          <GiftScene3D density={petalCount} motes={moteCount} softHearts={softHearts} />
-        </Suspense>
-      )}
+      {!reduced &&
+        petals.map((p) => (
+          <span
+            key={p.id}
+            className={`petal petal-${p.hue}`}
+            style={{
+              left: p.left,
+              width: p.size,
+              height: p.size * 1.35,
+              animationDelay: p.delay,
+              animationDuration: p.dur,
+              opacity: p.opacity,
+              '--drift': `${p.drift}px`,
+            }}
+          />
+        ))}
+
+      {!reduced &&
+        floats.map((f) => (
+          <span
+            key={f.id}
+            className={`ambient-float ambient-float-${f.kind}`}
+            style={{
+              left: f.left,
+              top: f.top,
+              width: f.size,
+              height: f.size,
+              animationDelay: f.delay,
+              animationDuration: f.dur,
+              '--drift': `${f.drift}px`,
+            }}
+          />
+        ))}
+
+      {!reduced &&
+        sparkles.map((t) => (
+          <span
+            key={t.id}
+            className="ambient-twinkle"
+            style={{
+              left: t.left,
+              top: t.top,
+              width: t.size,
+              height: t.size,
+              animationDelay: t.delay,
+              animationDuration: t.dur,
+            }}
+          />
+        ))}
     </div>
   )
 }

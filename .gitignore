@@ -27,3 +27,7 @@ dist-ssr
 
 .vercel
 supabase/.temp
+.env
+.env.local
+.env*.local
+!.env.example

@@ -150,8 +150,8 @@ export default function HomePage() {
                     Demo
                   </p>
                   <p className="font-serif text-xs leading-relaxed text-ink-soft">
-                    Try <strong>Dishaani</strong>, <strong>Rohit</strong>, <strong>Srijoni</strong>,{' '}
-                    <strong>সঞ্চারিণা</strong>, or <strong>শঙ্কর</strong>.
+                    Try <strong>Dishani</strong>, <strong>Srijani</strong>, <strong>Sancharina</strong>, or{' '}
+                    <strong>Shankar</strong>.
                   </p>
                   <p className="font-serif text-xs text-ink-faint">
                     Srishti’s gift opens separately at{' '}

@@ -14,7 +14,7 @@ export default function ContributorHub({ viewer, people, onRefresh, onSignOut })
   const others = useMemo(
     () =>
       people.filter(
-        (p) => p.role !== 'srishti' && p.id !== viewer.id && p.entry,
+        (p) => p.role === 'contributor' && p.id !== viewer.id && p.entry,
       ),
     [people, viewer.id],
   )
