@@ -77,7 +77,7 @@ function useBookSize(rootRef) {
     ),
   )
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = rootRef.current
     const slot = root?.parentElement
     const measure = () => {
@@ -92,22 +92,21 @@ function useBookSize(rootRef) {
           8
       }
       const slotBox = slot?.getBoundingClientRect()
+      const next = fitBook(
+        window.innerWidth,
+        window.innerHeight,
+        slotBox?.width || 0,
+        slotBox?.height || 0,
+        controlsH,
+      )
+      // The first fit is the small size. A later spread (photos landing,
+      // the arrival scale ending) must not grow the page or animate it up.
       setSize((prev) => {
-        const next = fitBook(
-          window.innerWidth,
-          window.innerHeight,
-          slotBox?.width || 0,
-          slotBox?.height || 0,
-          controlsH,
-        )
-        if (
-          prev.spread === next.spread &&
-          Math.abs(prev.w - next.w) <= 1 &&
-          Math.abs(prev.h - next.h) <= 1
-        ) {
-          return prev
-        }
-        return next
+        if (prev.spread !== next.spread) return next
+        const w = Math.min(prev.w, next.w)
+        const h = Math.min(prev.h, next.h)
+        if (w === prev.w && h === prev.h) return prev
+        return { w, h, spread: prev.spread }
       })
     }
     measure()
@@ -678,16 +677,10 @@ export default function GiftBook({ people = [], onReachEnd }) {
     >
       <div
         className={`book-board${spread ? ' is-spread' : ' is-single'}${closed ? ' is-closed' : ''}${lifting ? ' is-lifting' : ''}`}
-        style={
-          closed
-            ? { width: w + BOARD_X, overflow: 'hidden' }
-            : lifting
-              ? { width: stageW + BOARD_X, '--shift': `${-w / 2}px` }
-              : undefined
-        }
+        style={closed ? { width: w + BOARD_X, overflow: 'hidden' } : undefined}
       >
         <div className="diary-shell" style={{ width: stageW, height: h, marginLeft: closed ? -w : 0 }}>
-        <div className="diary-glow" aria-hidden="true" />
+        {spread && (closed || lifting) ? <div className="book-under" aria-hidden="true" /> : null}
         <HTMLFlipBook
           key={bookKey}
           ref={bookRef}

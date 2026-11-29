@@ -857,6 +857,7 @@
 
 .diary-shell {
   position: relative;
+  transition: none;
 }
 
 .book-board {
@@ -866,6 +867,7 @@
   border: 1px solid #c4a489;
   border-radius: 7px 18px 18px 7px;
   background: #7a5c49;
+  transition: none;
   box-shadow:
     0 1px 0 rgb(255 236 220 / 0.28) inset,
     0 0 0 1px rgb(90 62 46 / 0.28),
@@ -954,15 +956,23 @@
   border-radius: 12px;
 }
 
-.book-board.is-lifting {
-  position: relative;
-  overflow: visible;
-  animation: cover-open-shift 1000ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+/* While the cover is still the right-hand sheet, the left side is paper, not the board. */
+.book-under {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 50%;
+  border-radius: 12px 0 0 12px;
+  background: #fff8f4;
+  pointer-events: none;
 }
 
-@keyframes cover-open-shift {
-  from { left: var(--shift, 0px); }
-  to { left: 0; }
+/* The cover lift is the page turn alone. Hide the library's extra hard shadows. */
+.book-board.is-lifting .stf__hardShadow,
+.book-board.is-lifting .stf__hardInnerShadow {
+  display: none !important;
 }
 
 .gift-page.is-cover {
@@ -978,16 +988,6 @@
   border-radius: 0.35rem;
   background-color: #fff8f4;
   background-image: none;
-}
-
-.diary-glow {
-  position: absolute;
-  inset: -1.75rem -1.25rem;
-  z-index: 0;
-  border-radius: 45%;
-  background: radial-gradient(ellipse, rgb(232 58 79 / 0.2), transparent 68%);
-  filter: blur(18px);
-  pointer-events: none;
 }
 
 /* react-pageflip draws into .stf__block. The library's wrapper class is misspelled, so size it here. */
@@ -2074,22 +2074,8 @@
   animation: ink-settle 0.55s ease both;
 }
 
-.book-fit.is-wait .diary-glow {
-  opacity: 0;
-  transform: scale(0.72);
-}
-
-.book-fit.is-ink .diary-glow {
-  animation: glow-bloom 1.15s ease both;
-}
-
 @keyframes ink-settle {
   from { opacity: 0; transform: translateY(7px); }
-  to { opacity: 1; transform: none; }
-}
-
-@keyframes glow-bloom {
-  from { opacity: 0; transform: scale(0.72); }
   to { opacity: 1; transform: none; }
 }
 
@@ -2651,8 +2637,7 @@
   .gift-book-slot.is-rising,
   .gift-book-skip.is-rising,
   .book-fit.is-ink .gift-page > *,
-  .book-fit.is-ready .book-controls,
-  .book-fit.is-ink .diary-glow {
+  .book-fit.is-ready .book-controls {
     transition: none !important;
     animation: none !important;
   }

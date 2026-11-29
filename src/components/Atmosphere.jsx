@@ -199,6 +199,11 @@ export default function Atmosphere({ intensity = 'full', mood = 'love' } = {}) {
 
   const stars = light ? STARS.filter((_, i) => i % 2 === 0) : STARS
   const hanging = light ? HANGING.filter((_, i) => i === 0 || i === 2) : HANGING
+  const hangingStars = stars.filter((item) => {
+    const match = item.className.match(/top-\[(\d+(?:\.\d+)?)%\]/)
+    return match ? Number(match[1]) <= 18 : false
+  })
+  const fieldStars = stars.filter((item) => !hangingStars.includes(item))
   const drifting = light ? DRIFTING.slice(0, 3) : DRIFTING
   const falling = light ? FALLING.filter((_, i) => i % 2 === 0) : FALLING
 
@@ -244,8 +249,7 @@ export default function Atmosphere({ intensity = 'full', mood = 'love' } = {}) {
 
       {!reduced && (
         <>
-          <Field items={stars} motion="twinkle" />
-          <Field items={hanging} motion="sway" />
+          <Field items={fieldStars} motion="twinkle" />
           <Field items={drifting} motion="drift" />
           <Field items={falling} motion="rise" />
         </>
@@ -253,16 +257,21 @@ export default function Atmosphere({ intensity = 'full', mood = 'love' } = {}) {
 
       {reduced && (
         <>
-          <Field items={hanging} motion="still" />
-          <Field items={stars.slice(0, 4)} motion="still" />
+          <Field items={fieldStars.slice(0, 4)} motion="still" />
         </>
       )}
     </div>
     {typeof document !== 'undefined' &&
       createPortal(
-        <div className="pointer-events-none fixed inset-x-0 top-0 z-40 h-24 overflow-visible" aria-hidden="true">
-          <Field items={CANDLES} motion={reduced ? 'still' : 'sway'} />
-        </div>,
+        <>
+          <div className="pointer-events-none fixed inset-x-0 top-0 z-40 h-24 overflow-visible" aria-hidden="true">
+            <Field items={CANDLES} motion={reduced ? 'still' : 'sway'} />
+          </div>
+          <div className="pointer-events-none fixed inset-0 z-[8] overflow-visible" aria-hidden="true">
+            <Field items={hangingStars} motion={reduced ? 'still' : 'twinkle'} />
+            <Field items={hanging} motion={reduced ? 'still' : 'sway'} />
+          </div>
+        </>,
         document.body,
       )}
     </>
