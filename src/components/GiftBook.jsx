@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useReducedMotion } from 'motion/react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import HTMLFlipBook from 'react-pageflip'
@@ -460,8 +460,8 @@ function Cover() {
   return (
     <div className="book-cover">
       <img className="book-cover-photo" src="/srishti-cover.jpg" alt="" draggable="false" />
-      <p className="book-cover-kicker font-hand text-rose/80">for my wife</p>
       <h2 className="book-cover-title font-hand text-ink">Twinkle</h2>
+      <p className="book-cover-quiet">from all of us</p>
     </div>
   )
 }
@@ -511,7 +511,7 @@ export default function GiftBook({ people = [], onReachEnd }) {
   const [flipping, setFlipping] = useState(false)
   const [phase, setPhase] = useState('cover')
   const pageRef = useRef(0)
-  const reduceRef = useRef(reduceMotion)
+  const liftStarted = useRef(false)
 
   const safeStart = Math.min(pageIndex, Math.max(0, pages.length - 1))
   if (boundKey !== bookKey) {
@@ -537,10 +537,7 @@ export default function GiftBook({ people = [], onReachEnd }) {
   const lastNo = pages.reduce((max, page) => Math.max(max, page.number || 0), 0)
   const stageW = spread ? w * 2 : w
   const closed = spread && onCover && phase === 'cover'
-
-  useEffect(() => {
-    reduceRef.current = reduceMotion
-  }, [reduceMotion])
+  const lifting = spread && phase === 'lifting'
 
   useEffect(() => {
     pageRef.current = pageIndex
@@ -570,6 +567,11 @@ export default function GiftBook({ people = [], onReachEnd }) {
         if (next > 0) {
           setOpened(true)
           setPhase('open')
+          const book = bookRef.current?.pageFlip?.()
+          const leaves = book?.getPageCollection?.()?.getPages?.() || []
+          for (let i = 1; i < leaves.length; i += 1) {
+            if (leaves[i]?.getDensity?.() === 'soft') leaves[i].setDrawingDensity('soft')
+          }
         } else {
           setPhase('cover')
         }
@@ -579,10 +581,7 @@ export default function GiftBook({ people = [], onReachEnd }) {
         const name = event?.data
         const moving = name === 'flipping' || name === 'user_fold'
         setFlipping(moving)
-        if (moving && pageRef.current <= 0) {
-          setOpened(true)
-          setPhase(reduceRef.current ? 'open' : 'opening')
-        }
+        if (moving && pageRef.current <= 0) setPhase('lifting')
       },
       orientation(event) {
         if (event?.data === 'portrait' || event?.data === 'landscape') setOrientation(event.data)
@@ -608,8 +607,8 @@ export default function GiftBook({ people = [], onReachEnd }) {
       if (dir > 0 && ended) return
       if (dir < 0 && index <= 0) return
       if (dir > 0 && index <= 0) {
-        setOpened(true)
-        setPhase(reduceMotion ? 'open' : 'opening')
+        setPhase('lifting')
+        return
       }
       try {
         if (reduceMotion) {
@@ -626,35 +625,35 @@ export default function GiftBook({ people = [], onReachEnd }) {
 
   useEffect(() => {
     if (phase !== 'cover' || opened) return undefined
-    let timer = 0
-    let tries = 0
-    const delay = reduceMotion ? 900 : 2600
-    const attempt = () => {
-      const flip = bookRef.current?.pageFlip?.()
-      if (!flip) {
-        if (tries < 8) {
-          tries += 1
-          timer = window.setTimeout(attempt, 200)
-        }
-        return
-      }
-      if ((flip.getCurrentPageIndex?.() ?? 0) > 0) {
-        setOpened(true)
-        setPhase('open')
-        return
-      }
-      setOpened(true)
-      setPhase(reduceMotion ? 'open' : 'opening')
-      try {
-        if (reduceMotion) flip.turnToNextPage()
-        else flip.flipNext('top')
-      } catch {
-        setPhase('open')
-      }
-    }
-    timer = window.setTimeout(attempt, delay)
+    const delay = reduceMotion ? 800 : 2600
+    const timer = window.setTimeout(() => {
+      if (pageRef.current > 0) return
+      setPhase('lifting')
+    }, delay)
     return () => window.clearTimeout(timer)
   }, [phase, opened, reduceMotion, bookKey])
+
+  useLayoutEffect(() => {
+    if (phase === 'cover') liftStarted.current = false
+    if (phase !== 'lifting' || liftStarted.current) return
+    const flip = bookRef.current?.pageFlip?.()
+    if (!flip || (flip.getCurrentPageIndex?.() ?? 0) > 0) return
+    if (flip.getState?.() && flip.getState() !== 'read') return
+    liftStarted.current = true
+    const wide = (flip.getOrientation?.() || (spread ? 'landscape' : 'portrait')) === 'landscape'
+    try {
+      const cover = flip.getPageCollection?.()?.getPage?.(0)
+      if (cover) cover.setDensity(wide ? 'hard' : 'soft')
+    } catch {
+      /* the cover is not in the book yet */
+    }
+    try {
+      if (reduceMotion) flip.turnToNextPage()
+      else flip.flipNext('top')
+    } catch {
+      /* the cover is already turning */
+    }
+  }, [phase, reduceMotion, spread])
 
   useEffect(() => {
     const onKey = (event) => {
@@ -677,8 +676,17 @@ export default function GiftBook({ people = [], onReachEnd }) {
       ref={rootRef}
       className={`book-fit${spread ? ' is-spread' : ' is-single'}${short ? ' is-short' : ''}${tight ? ' is-tight' : ''}${roomy ? ' is-roomy' : ''} relative mx-auto flex w-full max-w-full flex-col items-center select-none`}
     >
-      <div className={`book-board${spread ? ' is-spread' : ' is-single'}${closed ? ' is-closed' : ''}`}>
-        <div className="diary-shell" style={{ width: stageW, height: h }}>
+      <div
+        className={`book-board${spread ? ' is-spread' : ' is-single'}${closed ? ' is-closed' : ''}${lifting ? ' is-lifting' : ''}`}
+        style={
+          closed
+            ? { width: w + BOARD_X, overflow: 'hidden' }
+            : lifting
+              ? { width: stageW + BOARD_X, '--shift': `${-w / 2}px` }
+              : undefined
+        }
+      >
+        <div className="diary-shell" style={{ width: stageW, height: h, marginLeft: closed ? -w : 0 }}>
         <div className="diary-glow" aria-hidden="true" />
         <HTMLFlipBook
           key={bookKey}
