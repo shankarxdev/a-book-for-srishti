@@ -30,13 +30,16 @@ const BOARD_X = 34
 const BOARD_Y = 32
 
 function seesPair(index, count, wide) {
-  return wide && index % 2 === 0 && index + 1 < count
+  // showCover keeps page 0 alone. Open spreads then start on the odd pages.
+  if (!wide || index <= 0) return false
+  return index % 2 === 1 && index + 1 < count
 }
 
 function atBookEnd(index, count, wide) {
   if (count <= 1) return true
   if (!wide) return index >= count - 1
-  const lastLeft = count % 2 === 0 ? count - 2 : count - 1
+  if (index <= 0) return false
+  const lastLeft = count % 2 === 0 ? count - 1 : count - 2
   return index >= lastLeft
 }
 
@@ -312,9 +315,9 @@ function buildPages(writers, w, h, signName) {
     cue: true,
   })
 
-  // The cover shares the first spread. An odd count leaves the last sheet
-  // alone, so a blank endpaper keeps that last spread a pair.
-  if (pages.length % 2 === 1) {
+  // The cover is its own sheet. An even page count leaves the last sheet
+  // alone on the left, so a blank endpaper keeps that last spread a pair.
+  if (pages.length % 2 === 0) {
     pages.splice(pages.length - 1, 0, { id: 'endpaper', kind: 'endpaper' })
   }
 
@@ -506,21 +509,38 @@ export default function GiftBook({ people = [], onReachEnd }) {
   const [boundKey, setBoundKey] = useState(bookKey)
   const [orientation, setOrientation] = useState(spread ? 'landscape' : 'portrait')
   const [flipping, setFlipping] = useState(false)
+  const [phase, setPhase] = useState('cover')
   const pageRef = useRef(0)
+  const reduceRef = useRef(reduceMotion)
 
+  const safeStart = Math.min(pageIndex, Math.max(0, pages.length - 1))
   if (boundKey !== bookKey) {
     setBoundKey(bookKey)
-    setPageIndex(opened ? 1 : 0)
+    if (safeStart !== pageIndex) setPageIndex(safeStart)
     setOrientation(spread ? 'landscape' : 'portrait')
     setFlipping(false)
+    if (safeStart <= 0 && !opened) setPhase('cover')
   }
 
   const landscape = orientation === 'landscape'
-  const atStart = pageIndex <= 0
+  const onCover = pageIndex <= 0
+  const atStart = onCover
   const atEnd = atBookEnd(pageIndex, pages.length, landscape)
   const shownRight = seesPair(pageIndex, pages.length, landscape)
-  const label = shownRight ? `${pageIndex + 1}–${pageIndex + 2}` : `${pageIndex + 1}`
+  const leftNo = pages[pageIndex]?.number
+  const rightNo = pages[pageIndex + 1]?.number
+  const label = onCover
+    ? 'Cover'
+    : shownRight && rightNo
+      ? `${leftNo}–${rightNo}`
+      : `${leftNo || pageIndex + 1}`
+  const lastNo = pages.reduce((max, page) => Math.max(max, page.number || 0), 0)
   const stageW = spread ? w * 2 : w
+  const closed = spread && onCover && phase === 'cover'
+
+  useEffect(() => {
+    reduceRef.current = reduceMotion
+  }, [reduceMotion])
 
   useEffect(() => {
     pageRef.current = pageIndex
@@ -547,12 +567,22 @@ export default function GiftBook({ people = [], onReachEnd }) {
       flip(event) {
         setFlipping(false)
         const next = Number(event?.data) || 0
-        if (next > 0) setOpened(true)
+        if (next > 0) {
+          setOpened(true)
+          setPhase('open')
+        } else {
+          setPhase('cover')
+        }
         notePage(next, null)
       },
       state(event) {
         const name = event?.data
-        setFlipping(name === 'flipping' || name === 'user_fold')
+        const moving = name === 'flipping' || name === 'user_fold'
+        setFlipping(moving)
+        if (moving && pageRef.current <= 0) {
+          setOpened(true)
+          setPhase(reduceRef.current ? 'open' : 'opening')
+        }
       },
       orientation(event) {
         if (event?.data === 'portrait' || event?.data === 'landscape') setOrientation(event.data)
@@ -577,7 +607,10 @@ export default function GiftBook({ people = [], onReachEnd }) {
       const ended = atBookEnd(index, count, wide)
       if (dir > 0 && ended) return
       if (dir < 0 && index <= 0) return
-      if (dir > 0 && index <= 0) setOpened(true)
+      if (dir > 0 && index <= 0) {
+        setOpened(true)
+        setPhase(reduceMotion ? 'open' : 'opening')
+      }
       try {
         if (reduceMotion) {
           if (dir > 0) flip.turnToNextPage()
@@ -590,6 +623,38 @@ export default function GiftBook({ people = [], onReachEnd }) {
     },
     [pages.length, reduceMotion, spread],
   )
+
+  useEffect(() => {
+    if (phase !== 'cover' || opened) return undefined
+    let timer = 0
+    let tries = 0
+    const delay = reduceMotion ? 900 : 2600
+    const attempt = () => {
+      const flip = bookRef.current?.pageFlip?.()
+      if (!flip) {
+        if (tries < 8) {
+          tries += 1
+          timer = window.setTimeout(attempt, 200)
+        }
+        return
+      }
+      if ((flip.getCurrentPageIndex?.() ?? 0) > 0) {
+        setOpened(true)
+        setPhase('open')
+        return
+      }
+      setOpened(true)
+      setPhase(reduceMotion ? 'open' : 'opening')
+      try {
+        if (reduceMotion) flip.turnToNextPage()
+        else flip.flipNext('top')
+      } catch {
+        setPhase('open')
+      }
+    }
+    timer = window.setTimeout(attempt, delay)
+    return () => window.clearTimeout(timer)
+  }, [phase, opened, reduceMotion, bookKey])
 
   useEffect(() => {
     const onKey = (event) => {
@@ -612,7 +677,7 @@ export default function GiftBook({ people = [], onReachEnd }) {
       ref={rootRef}
       className={`book-fit${spread ? ' is-spread' : ' is-single'}${short ? ' is-short' : ''}${tight ? ' is-tight' : ''}${roomy ? ' is-roomy' : ''} relative mx-auto flex w-full max-w-full flex-col items-center select-none`}
     >
-      <div className={`book-board${spread ? ' is-spread' : ' is-single'}`}>
+      <div className={`book-board${spread ? ' is-spread' : ' is-single'}${closed ? ' is-closed' : ''}`}>
         <div className="diary-shell" style={{ width: stageW, height: h }}>
         <div className="diary-glow" aria-hidden="true" />
         <HTMLFlipBook
@@ -629,11 +694,11 @@ export default function GiftBook({ people = [], onReachEnd }) {
           drawShadow
           flippingTime={reduceMotion ? 1 : 1000}
           usePortrait
-          startPage={opened ? 1 : 0}
+          startPage={safeStart}
           startZIndex={2}
           autoSize={false}
           maxShadowOpacity={0.35}
-          showCover={false}
+          showCover
           mobileScrollSupport
           clickEventForward
           useMouseEvents
@@ -652,7 +717,7 @@ export default function GiftBook({ people = [], onReachEnd }) {
               key={page.id}
               className={`gift-page book-pad${pageClass(page)}`}
               data-kind={page.kind}
-              data-density="soft"
+              data-density={page.kind === 'cover' ? 'hard' : 'soft'}
             >
               <PageFace page={page} />
             </div>
@@ -676,20 +741,20 @@ export default function GiftBook({ people = [], onReachEnd }) {
             className="min-w-[4.5rem] text-center font-hand text-[1.2rem] text-ink-soft sm:text-[1.35rem]"
             aria-live="polite"
           >
-            {label} / {pages.length}
+            {onCover ? 'Cover' : `${label} / ${lastNo}`}
           </p>
           <button
             type="button"
             className="btn btn-ghost book-nav book-nav-next h-11 w-11 rounded-full p-0 sm:h-12 sm:w-12 disabled:opacity-30"
             disabled={atEnd || flipping}
             onClick={() => turn(1)}
-            aria-label={landscape ? 'Next pages' : 'Next page'}
+            aria-label={onCover ? 'Open the book' : landscape ? 'Next pages' : 'Next page'}
           >
             <ChevronRight className="h-5 w-5" />
           </button>
         </div>
         <p className="mt-2 font-hand text-base text-ink-faint">
-          Swipe, or use the arrows
+          {onCover ? 'The cover opens, then the pages turn' : 'Swipe, or use the arrows'}
         </p>
       </div>
     </div>

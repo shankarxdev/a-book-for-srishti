@@ -534,3 +534,56 @@
     align-items: center;
   }
 }
+
+@media (max-width: 767px) {
+  .admin-table tr.admin-person {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 0.5rem;
+    row-gap: 0.06rem;
+    padding: 0.26rem 0.72rem 0.3rem;
+  }
+
+  .admin-cell-who {
+    order: 1;
+    flex: 1 1 6rem;
+    min-width: 0;
+  }
+
+  .admin-cell-actions {
+    order: 2;
+    flex: 0 1 auto;
+    max-width: 100%;
+    margin-left: auto;
+  }
+
+  .admin-cell-relation {
+    order: 3;
+    flex: 1 0 100%;
+  }
+
+  .admin-cell-pages {
+    order: 4;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .admin-cell-when {
+    order: 5;
+    flex: 0 0 auto;
+    margin-left: auto;
+  }
+
+  .admin-when {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 0.15rem 0.35rem;
+  }
+
+  .admin-person .font-hand:not(.admin-chip) {
+    line-height: 1.22;
+    padding-top: 0.04em;
+    padding-bottom: 0.03em;
+  }
+}

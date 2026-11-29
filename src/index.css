@@ -871,6 +871,10 @@
     0 0 0 1px rgb(232 58 79 / 0.22),
     0 22px 46px rgb(232 58 79 / 0.2),
     0 4px 10px rgb(255 92 110 / 0.14);
+  clip-path: inset(0 0 0 0);
+  transition:
+    transform 1000ms cubic-bezier(0.22, 1, 0.36, 1),
+    clip-path 1000ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .book-board.is-single {
@@ -878,6 +882,17 @@
   background:
     linear-gradient(180deg, rgb(255 255 255 / 0.4), transparent 36%),
     linear-gradient(90deg, var(--color-cover-edge) 0 14px, var(--color-love) 14px, var(--color-rose) 100%);
+}
+
+/* Closed cover sits on the right half. Clip to that half and shift it
+   to the middle, then let the clip open with the cover turn. */
+.book-board.is-spread.is-closed {
+  clip-path: inset(0 0 0 50%);
+  transform: translateX(-25%);
+}
+
+.book-board.is-spread.is-closed::before {
+  opacity: 0;
 }
 
 .book-board.is-spread::before {
@@ -889,6 +904,8 @@
   left: 50%;
   width: 16px;
   transform: translateX(-50%);
+  opacity: 1;
+  transition: opacity 400ms ease;
   pointer-events: none;
   background: linear-gradient(
     90deg,
@@ -2681,4 +2698,45 @@ textarea.font-hand {
   padding-top: 0.45em;
   padding-bottom: 0.34em;
   overflow: visible;
+}
+
+/* Phone lists only. The shared handwritten line box is tall enough to clear
+   Caveat, and on a narrow screen that extra air opens the people rows. */
+@media (max-width: 767px) {
+  .faces-garden {
+    gap: 0.75rem 0.65rem;
+  }
+
+  .faces-garden .polaroid {
+    animation: none;
+    transform: rotate(var(--tilt, 0deg));
+  }
+
+  .polaroid-caption {
+    padding: 0.38rem 0.2rem 0.28rem;
+  }
+
+  .polaroid-name.font-hand {
+    line-height: 1.28;
+    padding-top: 0.05em;
+    padding-bottom: 0.04em;
+  }
+
+  .polaroid-caption .font-letter {
+    margin-top: 0.12rem;
+  }
+
+  .hub-notes {
+    gap: 0.5rem 0.55rem;
+  }
+
+  .hub-notes .font-hand {
+    line-height: 1.28;
+    padding-top: 0.05em;
+    padding-bottom: 0.04em;
+  }
+
+  .hub-notes .font-hand + .font-letter {
+    margin-top: 0.12rem;
+  }
 }
