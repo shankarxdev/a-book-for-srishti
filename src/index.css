@@ -952,8 +952,25 @@
   color: var(--color-ink-soft);
 }
 
-.book-board.is-closed .stf__wrapper.--landscape .stf__item.gift-page {
+/* Closed, the visible sheet is the right-hand page, so its spine edge is square.
+   Round all four corners and keep the brown frame the same width on every side. */
+.book-board.is-closed:not(.is-lifting) {
+  padding: 16px;
+  border-radius: 18px;
+}
+
+.book-board.is-closed:not(.is-lifting) .stf__wrapper.--landscape .stf__item.--right.gift-page,
+.book-board.is-closed:not(.is-lifting) .stf__wrapper.--portrait .stf__item.gift-page {
   border-radius: 12px;
+  box-shadow: none;
+}
+
+.book-board.is-closed:not(.is-lifting) .stf__item.--left,
+.book-board.is-closed:not(.is-lifting) .book-under,
+.book-board.is-closed:not(.is-lifting) .stf__corner,
+.book-board.is-closed:not(.is-lifting) .stf__hardShadow,
+.book-board.is-closed:not(.is-lifting) .stf__hardInnerShadow {
+  visibility: hidden;
 }
 
 /* While the cover is still the right-hand sheet, the left side is paper, not the board. */
