@@ -1,11 +1,15 @@
 import { useMemo, useState } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { Camera, Loader2, X } from 'lucide-react'
 import { LETTER_BODY_MAX, answersFromEntry, composeLetterBody, photoUrl, upsertEntry } from '../lib/store'
 
 const ease = [0.22, 1, 0.36, 1]
 const NOTE_MIN = 100
 const PHOTO_BYTES = 6 * 1024 * 1024
+
+/** Soft rose place-line under the current step — same path as gift-progress. */
+const WORD_UNDERLINE =
+  'M 2 8.4 C 24 8.8, 40 4.4, 62 6.5 C 78 7.8, 88 5, 98 2.4'
 
 function herItemsFromEntry(entry) {
   const list = Array.isArray(entry?.her_photos) ? [...entry.her_photos] : []
@@ -89,8 +93,10 @@ const STEPS = [
 export default function EntryForm({ person, onSaved }) {
   const existing = person?.entry
   const parsed = useMemo(() => answersFromEntry(existing), [existing])
+  const reduceMotion = useReducedMotion()
 
   const [step, setStep] = useState(0)
+  const [dir, setDir] = useState(1)
   const [photoFile, setPhotoFile] = useState(null)
   const [withPhotoFile, setWithPhotoFile] = useState(null)
   const [facePreview, setFacePreview] = useState(
@@ -110,6 +116,14 @@ export default function EntryForm({ person, onSaved }) {
   const [error, setError] = useState('')
 
   const current = STEPS[step]
+  const prevStep = step > 0 ? STEPS[step - 1] : null
+  const nextStep = step < STEPS.length - 1 ? STEPS[step + 1] : null
+  const stepMotion = {
+    initial: { opacity: 0, x: dir * 36, rotateY: dir * 6, filter: 'blur(2px)' },
+    animate: { opacity: 1, x: 0, rotateY: 0, filter: 'blur(0px)' },
+    exit: { opacity: 0, x: dir * -28, rotateY: dir * -4, filter: 'blur(1.5px)' },
+    transition: { type: 'tween', duration: 0.68, ease },
+  }
 
   const onPickPhoto = (which) => (e) => {
     const file = e.target.files?.[0]
@@ -206,10 +220,21 @@ export default function EntryForm({ person, onSaved }) {
     return true
   }
 
-  const next = () => {
+  const goNext = () => {
     if (!validateStep()) return
-    if (step < STEPS.length - 1) setStep((s) => s + 1)
-    else void submit()
+    if (step < STEPS.length - 1) {
+      setDir(1)
+      setStep((s) => s + 1)
+    } else {
+      void submit()
+    }
+  }
+
+  const goBack = () => {
+    if (saving || step <= 0) return
+    setDir(-1)
+    setStep((s) => s - 1)
+    setError('')
   }
 
   const submit = async () => {
@@ -256,36 +281,60 @@ export default function EntryForm({ person, onSaved }) {
 
   return (
     <div className="entry-sheet paper-sheet mx-auto max-w-[38rem] rounded-[1.75rem] p-5 sm:p-6">
-      <div className="entry-progress mb-4">
-        <p className="font-hand text-[1.3rem] text-rose/75">
-          {current.kicker}
-          <span className="ml-2 font-letter text-base text-ink-faint">
-            {step + 1} / {STEPS.length}
-          </span>
-        </p>
-        <div className="mt-3 flex gap-1.5">
-          {STEPS.map((s, i) => (
-            <span
-              key={s.id}
-              className={`h-1.5 flex-1 rounded-full transition-colors ${i <= step ? 'bg-blush' : 'bg-ink/10'}`}
-            />
-          ))}
-        </div>
+      <div className="entry-progress mb-4" aria-live="polite">
+        <span className="sr-only">
+          Step {step + 1} of {STEPS.length}: {current.kicker}
+        </span>
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={current.id}
+            className="entry-progress-line"
+            initial={{ opacity: 0, y: reduceMotion ? 0 : dir > 0 ? 4 : -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: reduceMotion ? 0 : dir > 0 ? -3 : 3 }}
+            transition={{ type: 'tween', duration: reduceMotion ? 0.18 : 0.5, ease }}
+          >
+            {prevStep && (
+              <span className="entry-progress-side is-past" aria-hidden="true">
+                {prevStep.kicker}
+              </span>
+            )}
+            <span className="entry-progress-now">
+              {current.kicker}
+              <svg
+                className="entry-progress-curl"
+                viewBox="0 0 100 12"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                <path className="wash" d={WORD_UNDERLINE} vectorEffect="nonScalingStroke" />
+                <path
+                  className={reduceMotion ? 'ink is-still' : 'ink'}
+                  d={WORD_UNDERLINE}
+                  pathLength="1"
+                  vectorEffect="nonScalingStroke"
+                />
+              </svg>
+            </span>
+            {nextStep && (
+              <span className="entry-progress-side is-next" aria-hidden="true">
+                {nextStep.kicker}
+              </span>
+            )}
+          </motion.div>
+        </AnimatePresence>
       </div>
 
-      <AnimatePresence mode="wait" initial={false}>
+      <div className="entry-step-stage" style={{ perspective: '1200px' }}>
+      <AnimatePresence mode="wait" initial={false} custom={dir}>
         <motion.div
           key={current.id}
-          initial={{ opacity: 0, x: 8 }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: -6 }}
-          transition={{
-            type: 'tween',
-            duration: 0.18,
-            ease,
-            exit: { duration: 0.1, ease },
-          }}
-          className="space-y-3"
+          initial={stepMotion.initial}
+          animate={stepMotion.animate}
+          exit={stepMotion.exit}
+          transition={stepMotion.transition}
+          className="entry-step space-y-3"
+          style={{ transformOrigin: dir > 0 ? 'left center' : 'right center' }}
         >
           <h2 className="font-hand text-ink">{current.title}</h2>
           <p className="font-serif text-base italic leading-relaxed text-ink-soft">{current.hint}</p>
@@ -293,7 +342,7 @@ export default function EntryForm({ person, onSaved }) {
           {(current.id === 'photo' || current.id === 'with') && (
             <div className="flex flex-col items-center gap-4 pt-2">
               <div
-                className={`overflow-hidden rounded-md bg-paper-2 shadow-[0_12px_30px_rgb(42_35_28/0.12)] ring-2 ring-white ${
+                className={`entry-polaroid overflow-hidden ${
                   current.id === 'with' ? 'entry-photo-together h-40 w-56' : 'entry-photo-face h-44 w-36'
                 }`}
               >
@@ -309,8 +358,8 @@ export default function EntryForm({ person, onSaved }) {
                   </div>
                 )}
               </div>
-              <label className="btn btn-ghost cursor-pointer">
-                <Camera className="h-4 w-4" />
+              <label className="btn hub-tab btn-ghost cursor-pointer">
+                <Camera className="h-3.5 w-3.5" />
                 {(current.id === 'with' ? withPreview : facePreview) ? 'Change photo' : 'Upload the photo'}
                 <input
                   type="file"
@@ -328,7 +377,7 @@ export default function EntryForm({ person, onSaved }) {
                 <ul className="flex w-full flex-wrap justify-center gap-2 pb-1">
                   {herPhotos.map((photo, index) => (
                     <li key={photo.key} className="entry-her-photo relative shrink-0">
-                      <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-md bg-paper-2 shadow-[0_12px_30px_rgb(42_35_28/0.12)] ring-2 ring-white">
+                      <div className="entry-polaroid entry-polaroid-sm flex h-full w-full items-center justify-center overflow-hidden">
                         {photo.preview ? (
                           <img src={photo.preview} alt="" className="h-full w-full object-contain" />
                         ) : (
@@ -339,7 +388,7 @@ export default function EntryForm({ person, onSaved }) {
                       </div>
                       <button
                         type="button"
-                        className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-paper text-ink shadow"
+                        className="entry-her-remove"
                         onClick={() => removeHerPhoto(photo.key)}
                         aria-label={`Remove photo ${index + 1}`}
                       >
@@ -349,12 +398,12 @@ export default function EntryForm({ person, onSaved }) {
                   ))}
                 </ul>
               ) : (
-                <div className="entry-photo-together flex h-40 w-56 items-center justify-center overflow-hidden rounded-md bg-paper-2 text-ink-faint shadow-[0_12px_30px_rgb(42_35_28/0.12)] ring-2 ring-white">
+                <div className="entry-polaroid entry-photo-together flex h-40 w-56 items-center justify-center overflow-hidden text-ink-faint">
                   <Camera className="h-8 w-8" strokeWidth={1.5} />
                 </div>
               )}
-              <label className="btn btn-ghost cursor-pointer">
-                <Camera className="h-4 w-4" />
+              <label className="btn hub-tab btn-ghost cursor-pointer">
+                <Camera className="h-3.5 w-3.5" />
                 {herPhotos.length ? 'Add more photos' : 'Add photos of her'}
                 <input
                   type="file"
@@ -376,7 +425,7 @@ export default function EntryForm({ person, onSaved }) {
 
           {current.id === 'relation' && (
             <input
-              className="field"
+              className="field entry-field"
               value={relationNote}
               onChange={(e) => setRelationNote(e.target.value)}
               placeholder="sister, friend, the midnight caller"
@@ -386,8 +435,8 @@ export default function EntryForm({ person, onSaved }) {
           )}
 
           {current.id === 'herself' && (
-              <textarea
-              className="field min-h-32 resize-y"
+            <textarea
+              className="field entry-field min-h-32 resize-y"
               value={herself}
               onChange={(e) => setHerself(e.target.value)}
               placeholder="When it’s just her, she…"
@@ -396,8 +445,8 @@ export default function EntryForm({ person, onSaved }) {
           )}
 
           {current.id === 'memory' && (
-              <textarea
-              className="field min-h-32 resize-y"
+            <textarea
+              className="field entry-field min-h-32 resize-y"
               value={memory}
               onChange={(e) => setMemory(e.target.value)}
               placeholder="I still see the day we…"
@@ -406,8 +455,8 @@ export default function EntryForm({ person, onSaved }) {
           )}
 
           {current.id === 'carry' && (
-              <textarea
-              className="field min-h-32 resize-y"
+            <textarea
+              className="field entry-field min-h-32 resize-y"
               value={carry}
               onChange={(e) => setCarry(e.target.value)}
               placeholder="The one thing I’d put in her hands is…"
@@ -416,8 +465,8 @@ export default function EntryForm({ person, onSaved }) {
           )}
 
           {current.id === 'quiet' && (
-              <textarea
-              className="field min-h-32 resize-y"
+            <textarea
+              className="field entry-field min-h-32 resize-y"
               value={quiet}
               onChange={(e) => setQuiet(e.target.value)}
               placeholder="When it’s quiet, remember…"
@@ -428,7 +477,7 @@ export default function EntryForm({ person, onSaved }) {
           {current.id === 'note' && (
             <>
               <textarea
-                className="field entry-note min-h-44 resize-y sm:min-h-52"
+                className="field entry-field entry-note min-h-44 resize-y sm:min-h-52"
                 value={note}
                 onChange={(e) => {
                   setNote(e.target.value)
@@ -447,23 +496,34 @@ export default function EntryForm({ person, onSaved }) {
           )}
         </motion.div>
       </AnimatePresence>
+      </div>
 
       {error && (
-        <p role="alert" className="mt-4 rounded-xl border border-blush/30 bg-blush/10 px-4 py-3 text-base leading-relaxed text-ink">
+        <p role="alert" className="entry-error mt-4 px-4 py-3 text-base leading-relaxed text-ink">
           {error}
         </p>
       )}
 
       <div className="entry-actions mt-5 flex gap-2">
         {step > 0 && (
-          <button type="button" className="btn btn-ghost flex-1" onClick={() => setStep((s) => s - 1)}>
+          <button
+            type="button"
+            className="btn hub-tab btn-ghost flex-1"
+            onClick={goBack}
+            disabled={saving}
+          >
             Back
           </button>
         )}
-        <button type="button" className="btn btn-primary flex-[1.4]" onClick={next} disabled={saving}>
+        <button
+          type="button"
+          className="btn hub-tab btn-primary flex-[1.4]"
+          onClick={goNext}
+          disabled={saving}
+        >
           {saving ? (
             <>
-              <Loader2 className="h-4 w-4 animate-spin" /> Saving
+              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Saving
             </>
           ) : step === STEPS.length - 1 ? (
             'Put this in her book'

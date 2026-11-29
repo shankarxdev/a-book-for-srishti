@@ -110,23 +110,23 @@ export default function HomePage() {
           {phase === 'ask' && (
             <motion.div
               key="ask"
-              className="text-center"
+              className="gate-panel text-center"
               initial={{ opacity: 0, y: 22 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -14 }}
-              transition={{ duration: 0.7, ease }}
+              transition={{ duration: 0.72, ease }}
             >
-              <p className="font-hand text-[1.15rem] text-rose/70">for the people who love her</p>
+              <p className="gate-kicker font-hand text-rose/70">for the people who love her</p>
               <h1 className="display-title mt-3 font-hand text-ink">Write her something</h1>
               <p className="quiet-copy mx-auto mt-4 font-serif italic text-ink-soft">
                 Type your name. Shankar only opened this door for you. Twinkle never sees this page.
               </p>
 
-              <form onSubmit={onSubmitName} className="mx-auto mt-6 max-w-md space-y-4 text-left">
+              <form onSubmit={onSubmitName} className="gate-form mx-auto mt-7 max-w-sm space-y-3.5 text-left">
                 <label className="block space-y-2">
                   <span className="label">Your name</span>
                   <input
-                    className="field text-center font-hand text-[1.65rem]"
+                    className="field gate-name text-center font-hand"
                     value={nameInput}
                     onChange={(e) => setNameInput(e.target.value)}
                     placeholder="e.g. Dishaani"
@@ -135,7 +135,7 @@ export default function HomePage() {
                     autoFocus
                   />
                 </label>
-                <button type="submit" className="btn btn-primary w-full">
+                <button type="submit" className="btn btn-primary gate-cta">
                   That’s me
                 </button>
               </form>
@@ -167,11 +167,11 @@ export default function HomePage() {
           {phase === 'denied' && (
             <motion.div
               key="denied"
-              className="paper-sheet rounded-[1.75rem] p-7 text-center sm:p-8"
+              className="gate-denied paper-sheet rounded-[1.75rem] p-7 text-center sm:p-8"
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.6, ease }}
+              transition={{ duration: 0.62, ease }}
             >
               <p className="panel-title font-hand text-ink">I don’t have that name</p>
               <p className="quiet-copy mx-auto mt-4 font-serif italic text-ink-soft">
@@ -183,7 +183,7 @@ export default function HomePage() {
               </p>
               <button
                 type="button"
-                className="btn btn-ghost mt-6"
+                className="btn btn-ghost gate-cta mt-6"
                 onClick={() => {
                   setPhase('ask')
                   setNameInput('')
@@ -197,14 +197,14 @@ export default function HomePage() {
           {phase === 'welcome' && viewer && (
             <motion.div
               key="welcome"
-              className="text-center"
+              className="gate-panel text-center"
               initial={{ opacity: 0, y: 22 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, filter: 'blur(3px)' }}
               transition={{ duration: 0.8, ease }}
             >
               <motion.p
-                className="font-hand text-[1.15rem] text-rose/70"
+                className="gate-kicker font-hand text-rose/70"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 transition={{ duration: 0.8, ease }}
@@ -229,11 +229,11 @@ export default function HomePage() {
                 different door. This one is yours.
               </motion.p>
               <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
                 transition={{ type: 'tween', delay: 0.55, duration: 0.7, ease }}
               >
-                <button type="button" className="btn btn-primary mt-6" onClick={() => setPhase('app')}>
+                <button type="button" className="btn btn-primary gate-cta mt-7" onClick={() => setPhase('app')}>
                   I’ll write
                 </button>
               </motion.div>

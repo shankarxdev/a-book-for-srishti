@@ -191,21 +191,22 @@ function Field({ items, motion }) {
  * Living margin for the gift.
  * Stars twinkle, candles and flowers hang and sway, petals fall.
  * The middle of the page stays quiet so the words can be read.
+ * quiet: wash + candles only — no hanging streaks, sparks, or drift (hub notes list).
  */
-export default function Atmosphere({ intensity = 'full', mood = 'love' } = {}) {
+export default function Atmosphere({ intensity = 'full', mood = 'love', quiet = false } = {}) {
   const reduced = usePrefersReducedMotion()
   const light = intensity === 'light'
   const warm = mood === 'warm'
 
-  const stars = light ? STARS.filter((_, i) => i % 2 === 0) : STARS
-  const hanging = light ? HANGING.filter((_, i) => i === 0 || i === 2) : HANGING
+  const stars = quiet ? [] : light ? STARS.filter((_, i) => i % 2 === 0) : STARS
+  const hanging = quiet ? [] : light ? HANGING.filter((_, i) => i === 0 || i === 2) : HANGING
   const hangingStars = stars.filter((item) => {
     const match = item.className.match(/top-\[(\d+(?:\.\d+)?)%\]/)
     return match ? Number(match[1]) <= 18 : false
   })
   const fieldStars = stars.filter((item) => !hangingStars.includes(item))
-  const drifting = light ? DRIFTING.slice(0, 3) : DRIFTING
-  const falling = light ? FALLING.filter((_, i) => i % 2 === 0) : FALLING
+  const drifting = quiet ? [] : light ? DRIFTING.slice(0, 3) : DRIFTING
+  const falling = quiet ? [] : light ? FALLING.filter((_, i) => i % 2 === 0) : FALLING
 
   const wash = warm
     ? `

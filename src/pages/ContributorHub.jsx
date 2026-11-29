@@ -3,9 +3,111 @@ import { AnimatePresence, motion } from 'motion/react'
 import { ArrowLeft, BookOpen, PencilLine, X } from 'lucide-react'
 import Atmosphere from '../components/Atmosphere'
 import EntryForm from '../components/EntryForm'
-import { displayLetter, facePhotoPath, photoUrl, relationToHer } from '../lib/store'
+import {
+  displayLetter,
+  entryAnswerSections,
+  facePhotoPath,
+  pagePhotoPath,
+  photoUrl,
+  relationToHer,
+  splitLetterSections,
+} from '../lib/store'
 
 const ease = [0.22, 1, 0.36, 1]
+
+function letterSections(entry) {
+  const fromColumns = entryAnswerSections(entry)
+  if (fromColumns?.length) return fromColumns
+  const legacy = splitLetterSections(entry?.body || '')
+  if (legacy?.length) return legacy.filter((section) => section.body)
+  const body = String(entry?.body || '').trim()
+  return body ? [{ key: 'body', title: '', body }] : []
+}
+
+const JOY_STRIP_COLORS = [
+  'rgb(232 58 79 / 0.88)',
+  'rgb(255 92 110 / 0.9)',
+  'rgb(255 138 152 / 0.92)',
+  'rgb(255 179 189 / 0.95)',
+  'rgb(255 216 223 / 0.96)',
+  'rgb(255 248 249 / 0.98)',
+]
+
+const JOY_PAPER_COLORS = [
+  'rgb(255 238 241 / 0.96)',
+  'rgb(255 216 223 / 0.94)',
+  'rgb(255 179 189 / 0.9)',
+  'rgb(255 200 208 / 0.92)',
+]
+
+function JoyBlast({ show }) {
+  if (!show) return null
+
+  const bits = Array.from({ length: 46 }, (_, i) => {
+    // Party-popper: shoot from center, bias upward, then fall.
+    const angle = ((i * 47) % 360) * (Math.PI / 180)
+    const upBias = -0.72
+    const reach = 72 + (i % 8) * 22 + (i % 5) * 10
+    const dx = Math.cos(angle) * reach * (0.78 + (i % 4) * 0.1)
+    const dy = Math.sin(angle) * reach * 0.48 + upBias * reach
+    const kind =
+      i % 9 === 0 || i % 9 === 5
+        ? 'heart'
+        : i % 3 === 0 || i % 3 === 1
+          ? 'strip'
+          : 'paper'
+    const size =
+      kind === 'strip'
+        ? 0.55 + (i % 5) * 0.1
+        : kind === 'heart'
+          ? 0.72 + (i % 4) * 0.1
+          : 0.62 + (i % 5) * 0.11
+    const spin = (i % 2 === 0 ? 1 : -1) * (120 + (i % 7) * 55)
+    const fall = 140 + (i % 6) * 36 + (i % 4) * 18
+    const color =
+      kind === 'strip'
+        ? JOY_STRIP_COLORS[i % JOY_STRIP_COLORS.length]
+        : kind === 'paper'
+          ? JOY_PAPER_COLORS[i % JOY_PAPER_COLORS.length]
+          : undefined
+
+    return {
+      i,
+      kind,
+      size,
+      dx,
+      dy,
+      spin,
+      fall,
+      color,
+      delay: (i % 10) * 0.018,
+      duration: 2.15 + (i % 5) * 0.08,
+    }
+  })
+
+  return (
+    <div className="joy-blast" aria-hidden="true">
+      <div className="joy-blast-glow" />
+      <div className="joy-blast-glow joy-blast-glow-soft" />
+      {bits.map((bit) => (
+        <span
+          key={bit.i}
+          className={`joy-bit joy-bit-${bit.kind}`}
+          style={{
+            animationDelay: `${bit.delay}s`,
+            animationDuration: `${bit.duration}s`,
+            '--dx': `${bit.dx}px`,
+            '--dy': `${bit.dy}px`,
+            '--fall': `${bit.fall}px`,
+            '--spin': `${bit.spin}deg`,
+            '--size': `${bit.size}rem`,
+            ...(bit.color ? { '--bit-color': bit.color } : null),
+          }}
+        />
+      ))}
+    </div>
+  )
+}
 
 /**
  * Contributor (and Shankar-as-writer) experience —
@@ -23,15 +125,22 @@ export default function ContributorHub({ viewer, people, onRefresh, onSignOut })
   const needsWrite = !viewer.entry
   const [tab, setTab] = useState(needsWrite ? 'mine' : 'others')
   const [active, setActive] = useState(null)
+  const [joy, setJoy] = useState(false)
+
+  const celebrate = () => {
+    setJoy(true)
+    window.setTimeout(() => setJoy(false), 2400)
+  }
 
   return (
     <main className="hub-room relative min-h-[100dvh]">
       <div className="pointer-events-none absolute inset-0">
-        <Atmosphere intensity="light" mood="warm" />
+        <Atmosphere intensity="light" mood="warm" quiet />
       </div>
+      <JoyBlast show={joy} />
       <div className="hub-frame relative z-10 mx-auto flex min-h-[100dvh] max-w-3xl flex-col py-8 safe-pad">
       <header className="hub-head shrink-0 text-center">
-        <p className="font-hand text-[1.15rem] text-rose/70">for Twinkle</p>
+        <p className="hub-kicker font-hand text-rose/70">for Twinkle</p>
         <h1 className="font-hand text-ink">{viewer.name}</h1>
         <p className="hub-intro mx-auto font-serif italic text-ink-soft">
           Tell her something true. Your face for her wall, a photo of you with her, and as many
@@ -39,35 +148,39 @@ export default function ContributorHub({ viewer, people, onRefresh, onSignOut })
           She never sees this side.
         </p>
         {onSignOut && (
-          <button type="button" onClick={onSignOut} className="ink-link mt-2 font-sans text-[13px] text-ink-faint">
+          <button type="button" onClick={onSignOut} className="hub-signout">
             Not you? Sign out
           </button>
         )}
       </header>
 
-      <div className="hub-tabs mt-5 flex shrink-0 justify-center gap-2">
+      <div className="hub-tabs mt-5 flex shrink-0 justify-center gap-2" role="tablist" aria-label="Your pages">
         <button
           type="button"
-          className={`btn ${tab === 'mine' ? 'btn-primary' : 'btn-ghost'}`}
+          role="tab"
+          aria-selected={tab === 'mine'}
+          className={`btn hub-tab ${tab === 'mine' ? 'btn-primary is-active' : 'btn-ghost'}`}
           onClick={() => setTab('mine')}
         >
-          <PencilLine className="h-4 w-4" />
+          <PencilLine className="h-3.5 w-3.5" />
           {viewer.entry ? 'My page' : 'Write mine'}
         </button>
         <button
           type="button"
-          className={`btn ${tab === 'others' ? 'btn-primary' : 'btn-ghost'}`}
+          role="tab"
+          aria-selected={tab === 'others'}
+          className={`btn hub-tab ${tab === 'others' ? 'btn-primary is-active' : 'btn-ghost'}`}
           onClick={() => setTab('others')}
           disabled={needsWrite}
           title={needsWrite ? 'Write your page first' : undefined}
         >
-          <BookOpen className="h-4 w-4" />
+          <BookOpen className="h-3.5 w-3.5" />
           What they wrote
         </button>
       </div>
 
       {needsWrite && tab === 'others' && (
-        <p className="mt-3 text-center font-serif text-base italic text-blush">
+        <p className="hub-lock-note mt-3 text-center font-serif text-base italic text-blush">
           Write yours first. Then the rest of the book opens.
         </p>
       )}
@@ -85,8 +198,9 @@ export default function ContributorHub({ viewer, people, onRefresh, onSignOut })
               <EntryForm
                 person={viewer}
                 onSaved={async () => {
+                  celebrate()
                   await onRefresh()
-                  setTab('others')
+                  window.setTimeout(() => setTab('others'), 1100)
                 }}
               />
             </motion.div>
@@ -99,7 +213,7 @@ export default function ContributorHub({ viewer, people, onRefresh, onSignOut })
               transition={{ type: 'tween', duration: 0.66, ease }}
             >
               {others.length === 0 ? (
-                <p className="paper-sheet rounded-3xl p-6 text-center font-serif text-base italic leading-relaxed text-ink-soft">
+                <p className="hub-empty paper-sheet rounded-[1.55rem] p-6 text-center font-serif text-base italic leading-relaxed text-ink-soft">
                   Nobody else has written yet. Give them a day.
                 </p>
               ) : (
@@ -117,31 +231,33 @@ export default function ContributorHub({ viewer, people, onRefresh, onSignOut })
                         <button
                           type="button"
                           onClick={() => setActive(p)}
-                          className="note-card group w-full p-3.5 text-left"
+                          className="note-card group w-full text-left"
                           style={{ '--tilt': `${tilt}deg` }}
                         >
-                          <div className="flex items-center gap-3">
-                            <div className="h-16 w-14 shrink-0 rotate-[-3deg] overflow-hidden bg-white p-1 pb-3 shadow-[0_8px_16px_rgb(42_35_28/0.12)]">
-                              {photo ? (
-                                <img src={photo} alt="" className="h-full w-full object-cover" />
-                              ) : (
-                                <div className="flex h-full w-full items-center justify-center bg-paper-2 font-hand text-2xl text-ink-faint">
-                                  {p.name.slice(0, 1)}
-                                </div>
-                              )}
+                          <div className="note-card-body">
+                            <div className="flex items-start gap-3">
+                              <div className="note-polaroid shrink-0">
+                                {photo ? (
+                                  <img src={photo} alt="" />
+                                ) : (
+                                  <div className="note-polaroid-empty font-hand text-2xl text-ink-faint">
+                                    {p.name.slice(0, 1)}
+                                  </div>
+                                )}
+                              </div>
+                              <div className="note-card-meta min-w-0 flex-1">
+                                <p className="note-name font-hand text-ink transition-colors group-hover:text-love">
+                                  {p.name}
+                                </p>
+                                <p className="note-relation font-letter text-sm text-ink-faint">
+                                  {relationToHer(p.entry) || 'Read their page'}
+                                </p>
+                              </div>
                             </div>
-                            <div className="min-w-0">
-                              <p className="truncate font-hand text-[1.45rem] leading-none text-ink transition-colors group-hover:text-love">
-                                {p.name}
-                              </p>
-                              <p className="mt-1 truncate font-letter text-sm text-ink-faint">
-                                {relationToHer(p.entry) || 'Read their page'}
-                              </p>
-                            </div>
+                            <p className="note-excerpt line-clamp-3 font-serif text-[0.95rem] italic leading-relaxed text-ink-soft">
+                              {displayLetter(p.entry)}
+                            </p>
                           </div>
-                          <p className="mt-2 line-clamp-3 font-serif text-base italic leading-relaxed text-ink-soft">
-                            {displayLetter(p.entry)}
-                          </p>
                         </button>
                       </motion.li>
                     )
@@ -156,49 +272,71 @@ export default function ContributorHub({ viewer, people, onRefresh, onSignOut })
       <AnimatePresence>
         {active && (
           <motion.div
-            className="fixed inset-0 z-50 flex items-end justify-center bg-ink/35 p-4 backdrop-blur-sm sm:items-center"
+            className="letter-scrim fixed inset-0 z-50 flex items-end justify-center p-3 sm:items-center sm:p-4"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ type: 'tween', duration: 0.66, ease }}
+            transition={{ type: 'tween', duration: 0.5, ease }}
             onClick={() => setActive(null)}
           >
             <motion.article
-              className="paper-sheet max-h-[85dvh] w-full max-w-[38rem] overflow-y-auto rounded-[1.75rem] p-5 sm:p-7"
-              initial={{ y: 28, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
+              className="letter-sheet max-h-[88dvh] w-full max-w-[36rem] overflow-y-auto"
+              initial={{ y: 28, opacity: 0, scale: 0.98 }}
+              animate={{ y: 0, opacity: 1, scale: 1 }}
               exit={{ y: 18, opacity: 0 }}
-              transition={{ type: 'tween', duration: 0.7, ease }}
+              transition={{ type: 'tween', duration: 0.62, ease }}
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="h-16 w-16 overflow-hidden rounded-full bg-paper-2">
-                    {photoUrl(facePhotoPath(active.entry)) ? (
-                      <img
-                        src={photoUrl(facePhotoPath(active.entry))}
-                        alt=""
-                        className="h-full w-full object-cover"
-                      />
-                    ) : null}
-                  </div>
-                  <div>
-                    <h2 className="font-hand text-[1.85rem] leading-[1.05] text-ink sm:text-[2.05rem]">{active.name}</h2>
-                    <p className="font-serif text-base italic text-ink-soft">
+              <button
+                type="button"
+                className="letter-close"
+                onClick={() => setActive(null)}
+                aria-label="Close"
+              >
+                <X className="h-4 w-4" />
+              </button>
+
+              <header className="letter-head">
+                <div className="letter-portrait">
+                  {photoUrl(pagePhotoPath(active.entry) || facePhotoPath(active.entry)) ? (
+                    <img
+                      src={photoUrl(pagePhotoPath(active.entry) || facePhotoPath(active.entry))}
+                      alt=""
+                    />
+                  ) : (
+                    <span className="font-hand text-3xl text-ink-faint">{active.name.slice(0, 1)}</span>
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <p className="font-hand text-[1.05rem] text-rose/70">from</p>
+                  <h2 className="letter-name font-hand text-ink">{active.name}</h2>
+                  {relationToHer(active.entry) ? (
+                    <p className="mt-0.5 font-serif text-[0.95rem] italic text-ink-soft">
                       {relationToHer(active.entry)}
                     </p>
-                  </div>
+                  ) : null}
                 </div>
-                <button type="button" className="btn btn-ghost p-2" onClick={() => setActive(null)}>
-                  <X className="h-4 w-4" />
-                </button>
+              </header>
+
+              <div className="letter-body">
+                {letterSections(active.entry).map((section, index) => (
+                  <motion.section
+                    key={section.key || section.title || index}
+                    className="letter-passage"
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ type: 'tween', delay: 0.08 + index * 0.06, duration: 0.55, ease }}
+                  >
+                    {section.title ? (
+                      <h3 className="letter-passage-title font-hand">{section.title}</h3>
+                    ) : null}
+                    <p className="letter-passage-text whitespace-pre-wrap">{section.body}</p>
+                  </motion.section>
+                ))}
               </div>
-              <div className="ink-rule my-4" />
-              <p className="whitespace-pre-wrap font-serif text-base leading-[1.65] text-ink">
-                {displayLetter(active.entry)}
-              </p>
-              <button type="button" className="btn btn-ghost mt-5" onClick={() => setActive(null)}>
-                <ArrowLeft className="h-4 w-4" /> Back to list
+
+              <button type="button" className="btn hub-tab btn-ghost mt-5" onClick={() => setActive(null)}>
+                <ArrowLeft className="h-3.5 w-3.5" /> Back to list
               </button>
             </motion.article>
           </motion.div>
