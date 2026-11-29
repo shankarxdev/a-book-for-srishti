@@ -1,10 +1,28 @@
 import { useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Camera, Loader2 } from 'lucide-react'
-import { LETTER_BODY_MAX, answersFromEntry, composeLetterBody, photoUrl, upsertEntry } from '../lib/store'
+import { Camera, Loader2, X } from 'lucide-react'
+import { HER_PHOTOS_MAX, LETTER_BODY_MAX, answersFromEntry, composeLetterBody, photoUrl, upsertEntry } from '../lib/store'
 
 const ease = [0.22, 1, 0.36, 1]
 const NOTE_MIN = 100
+const PHOTO_BYTES = 6 * 1024 * 1024
+
+function herItemsFromEntry(entry) {
+  const list = Array.isArray(entry?.her_photos) ? entry.her_photos : []
+  return list
+    .map((photo, index) => {
+      const path = typeof photo === 'string' ? photo : photo?.storage_path
+      if (!path) return null
+      return {
+        key: (typeof photo === 'object' && photo.id) || `${path}-${index}`,
+        id: typeof photo === 'object' ? photo.id || null : null,
+        file: null,
+        path,
+        preview: photoUrl(path),
+      }
+    })
+    .filter(Boolean)
+}
 
 const STEPS = [
   {
@@ -16,8 +34,14 @@ const STEPS = [
   {
     id: 'with',
     kicker: 'the two of you',
-    title: 'A memorable photo of you with Srishti. The two of you. This one stays on your page.',
+    title: 'A memorable photo of you with Twinkle. The two of you. This one stays on your page.',
     hint: 'One picture of you together. It stays on your page in the book.',
+  },
+  {
+    id: 'hers',
+    kicker: 'photos of her',
+    title: 'As many photos of her as you want.',
+    hint: 'Every picture of Twinkle you want her to have. Add as many as you want.',
   },
   {
     id: 'relation',
@@ -29,7 +53,7 @@ const STEPS = [
     id: 'herself',
     kicker: 'how she is',
     title: 'What is she like when she’s herself?',
-    hint: 'The habit. The face. The thing she does that you love, when she’s just Srishti.',
+    hint: 'The habit. The face. The thing she does that you love, when she’s just Twinkle.',
   },
   {
     id: 'memory',
@@ -70,6 +94,7 @@ export default function EntryForm({ person, onSaved }) {
   const [withPreview, setWithPreview] = useState(
     photoUrl(existing?.with_photo_path) || photoUrl(existing?.photo_path),
   )
+  const [herPhotos, setHerPhotos] = useState(() => herItemsFromEntry(existing))
   const [relationNote, setRelationNote] = useState(parsed.relation || '')
   const [herself, setHerself] = useState(parsed.herself)
   const [memory, setMemory] = useState(parsed.memory)
@@ -88,7 +113,7 @@ export default function EntryForm({ person, onSaved }) {
       setError('Please choose a photo image.')
       return
     }
-    if (file.size > 6 * 1024 * 1024) {
+    if (file.size > PHOTO_BYTES) {
       setError('Please use a photo under 6MB.')
       return
     }
@@ -103,13 +128,61 @@ export default function EntryForm({ person, onSaved }) {
     setError('')
   }
 
+  const onPickHerPhotos = (e) => {
+    const files = Array.from(e.target.files || [])
+    e.target.value = ''
+    if (!files.length) return
+    if (files.some((file) => !file.type.startsWith('image/'))) {
+      setError('Please choose photo images.')
+      return
+    }
+    if (files.some((file) => file.size > PHOTO_BYTES)) {
+      setError('Please use photos under 6MB each.')
+      return
+    }
+    const room = HER_PHOTOS_MAX - herPhotos.length
+    if (room <= 0) {
+      setError('Twelve photos is as many as one save can hold.')
+      return
+    }
+    const accepted = files.slice(0, room)
+    if (accepted.length < files.length) {
+      setError('Twelve photos is as many as one save can hold. The rest were left out.')
+    } else {
+      setError('')
+    }
+    setHerPhotos((prev) => [
+      ...prev,
+      ...accepted.slice(0, HER_PHOTOS_MAX - prev.length).map((file) => ({
+        key: globalThis.crypto?.randomUUID?.() || `her-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+        id: null,
+        file,
+        path: null,
+        preview: URL.createObjectURL(file),
+      })),
+    ])
+  }
+
+  const removeHerPhoto = (key) => {
+    setHerPhotos((prev) => {
+      const found = prev.find((photo) => photo.key === key)
+      if (found?.preview?.startsWith('blob:')) URL.revokeObjectURL(found.preview)
+      return prev.filter((photo) => photo.key !== key)
+    })
+    setError('')
+  }
+
   const validateStep = () => {
     if (current.id === 'photo' && !facePreview) {
       setError('Add a photo of you. This is the face on her wall.')
       return false
     }
     if (current.id === 'with' && !withPreview) {
-      setError('Add a memorable photo of you with Srishti.')
+      setError('Add a memorable photo of you with Twinkle.')
+      return false
+    }
+    if (current.id === 'hers' && herPhotos.length > HER_PHOTOS_MAX) {
+      setError('Twelve photos is as many as one save can hold.')
       return false
     }
     if (current.id === 'relation' && relationNote.trim().length < 2) {
@@ -168,6 +241,11 @@ export default function EntryForm({ person, onSaved }) {
         existingPhotoPath: existing?.photo_path || null,
         withPhotoFile,
         existingWithPhotoPath: existing?.with_photo_path || null,
+        herPhotos: herPhotos.map((photo) => ({
+          file: photo.file,
+          path: photo.path,
+          id: photo.id || null,
+        })),
       })
       onSaved?.()
     } catch (err) {
@@ -240,6 +318,58 @@ export default function EntryForm({ person, onSaved }) {
             </div>
           )}
 
+          {current.id === 'hers' && (
+            <div className="flex flex-col items-center gap-4 pt-2">
+              {herPhotos.length > 0 ? (
+                <ul className="flex w-full gap-2 overflow-x-auto pb-1">
+                  {herPhotos.map((photo, index) => (
+                    <li key={photo.key} className="relative h-24 w-20 shrink-0">
+                      <div className="h-full w-full overflow-hidden rounded-md bg-paper-2 shadow-[0_12px_30px_rgb(42_35_28/0.12)] ring-2 ring-white">
+                        {photo.preview ? (
+                          <img src={photo.preview} alt="" className="h-full w-full object-cover" />
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center text-ink-faint">
+                            <Camera className="h-5 w-5" strokeWidth={1.5} />
+                          </div>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-paper text-ink shadow"
+                        onClick={() => removeHerPhoto(photo.key)}
+                        aria-label={`Remove photo ${index + 1}`}
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="entry-photo-together flex h-40 w-56 items-center justify-center overflow-hidden rounded-md bg-paper-2 text-ink-faint shadow-[0_12px_30px_rgb(42_35_28/0.12)] ring-2 ring-white">
+                  <Camera className="h-8 w-8" strokeWidth={1.5} />
+                </div>
+              )}
+              <label className="btn btn-ghost cursor-pointer">
+                <Camera className="h-4 w-4" />
+                {herPhotos.length ? 'Add more photos' : 'Add photos of her'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="sr-only"
+                  onChange={onPickHerPhotos}
+                />
+              </label>
+              <p className="text-center font-serif text-base italic leading-relaxed text-ink-soft">
+                {herPhotos.length === 0
+                  ? 'As many as you want. You can also leave this for later.'
+                  : herPhotos.length === 1
+                    ? '1 photo of her'
+                    : `${herPhotos.length} photos of her`}
+              </p>
+            </div>
+          )}
+
           {current.id === 'relation' && (
             <input
               className="field"
@@ -300,7 +430,7 @@ export default function EntryForm({ person, onSaved }) {
                   setNote(e.target.value)
                   if (e.target.value.trim().length >= NOTE_MIN) setError('')
                 }}
-                placeholder="Srishti, I don’t know if I ever told you…"
+                placeholder="Twinkle, I don’t know if I ever told you…"
                 maxLength={4000}
                 autoFocus
               />

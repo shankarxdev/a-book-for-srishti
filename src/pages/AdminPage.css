@@ -1,4 +1,340 @@
-/* Quiet admin list. Scoped so the book, candles, and underlines stay as they are. */
+/* Quiet admin ledger. Scoped so the book, candles, and underlines stay as they are. */
+
+.admin-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.7rem;
+}
+
+.admin-tally {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.28rem 0.4rem;
+  margin: 0;
+}
+
+.admin-tally .font-hand {
+  font-size: 1.85rem;
+}
+
+.admin-tally .font-serif {
+  font-size: 0.98rem;
+  color: var(--color-ink-soft);
+}
+
+.admin-tally-dot {
+  width: 0.28rem;
+  height: 0.28rem;
+  margin-inline: 0.28rem;
+  align-self: center;
+  border-radius: 999px;
+  background: rgb(255 92 110 / 0.45);
+}
+
+.admin-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.admin-add {
+  padding: 0.65rem 0.8rem 0.7rem;
+}
+
+.admin-add-row {
+  display: grid;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.admin-add-row > p {
+  margin: 0;
+}
+
+.admin-ledger {
+  overflow: hidden;
+}
+
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  border-spacing: 0;
+}
+
+.admin-table thead,
+.admin-table tbody,
+.admin-table tr,
+.admin-table td,
+.admin-table th {
+  display: block;
+}
+
+.admin-table thead {
+  display: none;
+}
+
+.admin-cols th {
+  margin: 0;
+  font-weight: 400;
+  text-align: left;
+}
+
+.admin-band-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.42rem 0.85rem 0.12rem;
+}
+
+.admin-band-row h2,
+.admin-band-row p {
+  margin: 0;
+  font-size: 1.35rem;
+}
+
+.admin-band-cell.is-wait {
+  background: linear-gradient(90deg, rgb(255 92 110 / 0.09), transparent 78%);
+}
+
+.admin-band-cell.is-wait h2,
+.admin-band-cell.is-wait p {
+  color: var(--color-rose);
+}
+
+.admin-band-cell.is-written {
+  background: linear-gradient(90deg, rgb(125 139 116 / 0.12), transparent 78%);
+}
+
+.admin-band-cell.is-written h2,
+.admin-band-cell.is-written p {
+  color: var(--color-sage);
+}
+
+.admin-band-cell.is-hers {
+  background: linear-gradient(90deg, rgb(232 58 79 / 0.08), transparent 78%);
+}
+
+.admin-band-cell.is-hers h2,
+.admin-band-cell.is-hers p {
+  color: var(--color-love);
+}
+
+.admin-table tr.admin-person {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'who actions'
+    'relation actions'
+    'pages when';
+  gap: 0.08rem 0.65rem;
+  align-items: center;
+  padding: 0.38rem 0.8rem 0.42rem;
+}
+
+.admin-person + .admin-person {
+  border-top: 1px solid rgb(255 92 110 / 0.12);
+}
+
+.admin-cell {
+  min-width: 0;
+  padding: 0;
+  text-align: left;
+}
+
+.admin-cell-who {
+  grid-area: who;
+}
+
+.admin-cell-relation {
+  grid-area: relation;
+}
+
+.admin-cell-pages {
+  grid-area: pages;
+}
+
+.admin-cell-when {
+  grid-area: when;
+}
+
+.admin-cell-actions {
+  grid-area: actions;
+}
+
+.admin-who {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.05rem 0.45rem;
+}
+
+.admin-name {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 1.45rem;
+}
+
+.admin-role {
+  margin: 0;
+  font-size: 1.05rem;
+  color: rgb(255 92 110 / 0.78);
+}
+
+.admin-relation {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.admin-pages {
+  min-width: 0;
+}
+
+.admin-page-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.12rem 0.45rem;
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.admin-page-count {
+  color: var(--color-sage);
+}
+
+.admin-page-dot {
+  color: rgb(255 92 110 / 0.4);
+}
+
+.admin-page-line .is-filled {
+  color: var(--color-ink);
+}
+
+.admin-page-line .is-open {
+  color: rgb(138 125 111 / 0.45);
+}
+
+.admin-when {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  margin: 0;
+}
+
+.admin-when .font-hand {
+  font-size: 1.15rem;
+}
+
+.admin-when .font-serif {
+  font-size: 0.86rem;
+}
+
+.admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.28rem;
+}
+
+.admin-empty {
+  margin: 0;
+  padding: 0.4rem 0.85rem 0.6rem;
+  font-size: 0.98rem;
+}
+
+.admin-icon {
+  display: inline-flex;
+  width: 1.7rem;
+  height: 1.7rem;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgb(232 58 79 / 0.28);
+  border-radius: 999px;
+  background: #fffdfb;
+  color: var(--color-love);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.9) inset;
+  text-decoration: none;
+  transition:
+    transform 800ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 800ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 800ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.admin-icon svg {
+  width: 0.85rem;
+  height: 0.85rem;
+}
+
+.admin-icon-remove {
+  border-color: rgb(232 58 79 / 0.22);
+  background: rgb(255 255 255 / 0.45);
+  color: var(--color-rose);
+  box-shadow: none;
+}
+
+.admin-icon:hover {
+  transform: translateY(-1px);
+  border-color: rgb(232 58 79 / 0.45);
+  background: #fff5f6;
+}
+
+.admin-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.16em 0.55rem 0.12em;
+  border: 1px solid rgb(232 58 79 / 0.2);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.45);
+  color: var(--color-ink);
+  font-size: 1.05rem;
+  line-height: 1.45;
+  text-decoration: none;
+  transition:
+    transform 800ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 800ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 800ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.admin-chip:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: rgb(42 35 28 / 0.28);
+  background: rgb(255 255 255 / 0.7);
+}
+
+.admin-chip-danger {
+  color: var(--color-rose);
+}
+
+.admin-chip:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.admin-read {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgb(42 35 28 / 0.35);
+  padding: 1rem;
+}
+
+.admin-preview {
+  width: 100%;
+  max-width: 40rem;
+  max-height: 85dvh;
+  overflow-y: auto;
+  border-radius: 1rem;
+  padding: 1rem 1.15rem 1.1rem;
+}
 
 .admin-desk .paper-sheet {
   box-shadow:
@@ -8,10 +344,10 @@
 
 .admin-desk .btn {
   gap: 0.28rem;
-  min-height: 2.5rem;
-  padding: 0.18rem 0.72rem 0.26rem;
-  font-size: 1.15rem;
-  line-height: 1;
+  min-height: 0;
+  padding: 0.16em 0.75rem 0.12em;
+  font-size: 1.2rem;
+  line-height: 1.45;
 }
 
 .admin-desk .btn:hover:not(:disabled),
@@ -27,14 +363,129 @@
 
 .admin-desk .field {
   border-radius: 0.65rem;
-  padding: 0.4rem 0.7rem;
-  font-size: 0.94rem;
+  padding: 0.35rem 0.7rem;
+  font-size: 0.95rem;
   line-height: 1.35;
 }
 
 .admin-desk .field.font-hand {
-  padding-top: 0.26rem;
-  padding-bottom: 0.18rem;
-  font-size: 1.35rem;
-  line-height: 1.1;
+  padding: 0.22em 0.7rem 0.16em;
+  font-size: 1.25rem;
+  line-height: 1.45;
+}
+
+@media (min-width: 800px) {
+  .admin-add-row {
+    grid-template-columns: minmax(15rem, 20rem) minmax(0, 1fr) minmax(11.5rem, 14rem) auto;
+    gap: 0.5rem 0.6rem;
+  }
+}
+
+@media (min-width: 960px) {
+  .admin-head {
+    display: grid;
+    grid-template-columns: minmax(16rem, 1fr) auto;
+    grid-template-areas:
+      'copy tally'
+      'copy nav';
+    align-items: center;
+    column-gap: 2rem;
+    row-gap: 0.35rem;
+  }
+
+  .admin-head-copy {
+    grid-area: copy;
+  }
+
+  .admin-tally {
+    grid-area: tally;
+    justify-self: end;
+  }
+
+  .admin-nav {
+    grid-area: nav;
+    justify-self: end;
+  }
+
+  .admin-table {
+    display: table;
+    table-layout: auto;
+  }
+
+  .admin-table thead {
+    display: table-header-group;
+  }
+
+  .admin-table tbody {
+    display: table-row-group;
+  }
+
+  .admin-table tr,
+  .admin-table tr.admin-person,
+  .admin-table tr.admin-band,
+  .admin-table tr.admin-empty-row {
+    display: table-row;
+    padding: 0;
+  }
+
+  .admin-table td,
+  .admin-table th {
+    display: table-cell;
+    text-align: left;
+    vertical-align: middle;
+  }
+
+  .admin-cols th,
+  .admin-table td.admin-cell {
+    padding: 0.32rem 0.9rem 0.34rem 0;
+  }
+
+  .admin-cols th:first-child,
+  .admin-table td.admin-cell:first-child {
+    padding-left: 0.85rem;
+  }
+
+  .admin-cols th:last-child,
+  .admin-table td.admin-cell:last-child {
+    padding-right: 0.85rem;
+  }
+
+  .admin-cols th {
+    padding-top: 0.55rem;
+    padding-bottom: 0.4rem;
+    font-size: 0.92rem;
+    font-weight: 400;
+    vertical-align: bottom;
+    border-bottom: 1px solid rgb(255 92 110 / 0.12);
+  }
+
+  .admin-col-when,
+  .admin-cell-when,
+  .admin-col-actions,
+  .admin-cell-actions {
+    width: 1%;
+    white-space: nowrap;
+  }
+
+  .admin-person + .admin-person {
+    border-top: 0;
+  }
+
+  .admin-person + .admin-person > .admin-cell {
+    border-top: 1px solid rgb(255 92 110 / 0.12);
+  }
+
+  .admin-when {
+    align-items: flex-start;
+  }
+
+  .admin-actions {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    width: max-content;
+  }
+
+  .admin-read {
+    align-items: center;
+  }
 }

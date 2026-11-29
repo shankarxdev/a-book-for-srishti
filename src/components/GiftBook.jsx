@@ -1,28 +1,66 @@
-import { cloneElement, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { motion, useReducedMotion } from 'motion/react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useReducedMotion } from 'motion/react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import SoftDivider from './SoftDivider'
-import { entryAnswerSections, facePhotoPath, pagePhotoPath, photoUrl, relationToHer, splitLetterSections } from '../lib/store'
+import HTMLFlipBook from 'react-pageflip'
+import { entryAnswerSections, facePhotoPath, pagePhotoPath, photoUrl, splitLetterSections } from '../lib/store'
 
-const riseEase = [0.22, 1, 0.36, 1]
-const TURN_MS = 820
+/**
+ * Shankar's words, copied from the gift scenes.
+ * Nothing here is a new fact about her life.
+ */
+const OPENING_PARAGRAPHS = [
+  'I love this face. Behind it, the people who love you wrote things they don’t always say out loud.',
+  'For the nights Canada gets too quiet, and you want a voice that knows you.',
+  'I kept thinking about your first morning there. New kitchen. Nobody in the next room. I didn’t want a thread of messages to be all you had of us.',
+  'So I asked them what you’re like when you’re just you. A day with you they still see. One thing you should carry there. What they want you to remember when Canada gets quiet. And the longer thing — about you, or for you.',
+  'I kept rewriting this. None of the pretty versions sounded like me. You’re getting on a plane and I hate that I can’t sit next to you for all of it. So I did the next thing. I asked the people who know your laugh to write it down. Some of these pages will undo you. That’s alright. I’m proud of you. Call me when you land. Call me before that if you want.',
+]
 
-function fitBook(vw, vh, slotH, controlsH) {
-  if (vw >= 768) {
-    const avail = slotH > 240 ? slotH : Math.max(420, vh - 156)
-    let pageH = Math.max(200, Math.floor(avail - controlsH))
-    let pageW = Math.min(500, Math.max(270, vw - 80))
-    pageW = Math.min(pageW, Math.floor(pageH / 1.2))
-    pageW = Math.max(270, pageW)
-    pageH = Math.min(pageH, Math.floor(pageW * 1.48))
-    return { w: pageW, h: pageH }
+const CLOSING_BODY = 'When the apartment goes quiet, we’re in here. Call if you want the real voice.'
+const EMPTY_PAGE = 'This page is still empty. They’re writing it.'
+
+function pageTone(w, h) {
+  const tight = h < 400
+  const short = tight || h < 500 || w < 270
+  const roomy = !short && w >= 340 && h >= 520
+  return { tight, short, roomy }
+}
+
+const BOARD_X = 34
+const BOARD_Y = 32
+
+function seesPair(index, count, wide) {
+  return wide && index % 2 === 0 && index + 1 < count
+}
+
+function atBookEnd(index, count, wide) {
+  if (count <= 1) return true
+  if (!wide) return index >= count - 1
+  const lastLeft = count % 2 === 0 ? count - 2 : count - 1
+  return index >= lastLeft
+}
+
+function fitBook(vw, vh, slotW, slotH, controlsH) {
+  const spread = vw >= 768
+  if (spread) {
+    const availW = Math.max(280, (slotW > 280 ? slotW : vw - 56) - 12 - BOARD_X)
+    const availH = Math.max(180, (slotH > 240 ? slotH : vh - 148) - controlsH - BOARD_Y)
+    let pageW = Math.min(420, Math.floor(availW / 2))
+    let pageH = Math.min(availH, Math.floor(pageW * 1.5))
+    if (pageH < pageW * 1.12) pageW = Math.max(168, Math.min(pageW, Math.floor(pageH / 1.12)))
+    if (pageW * 2 > availW) pageW = Math.floor(availW / 2)
+    pageW -= pageW % 2
+    pageH = Math.max(190, Math.min(Math.floor(pageH), Math.floor(availH)))
+    return { w: Math.max(160, pageW), h: pageH, spread: true }
   }
 
-  const maxW = vw < 640 ? Math.min(360, vw - 32) : Math.min(520, vw - 96)
-  const maxH = vw < 640 ? vh - 150 : vh - 180
-  const w = Math.max(300, maxW)
-  const h = Math.max(460, Math.min(w * 1.45, maxH))
-  return { w, h }
+  const availW = Math.min(440, Math.max(200, vw - 32 - BOARD_X))
+  const availH = vh - 248 - controlsH - BOARD_Y
+  let pageH = availH >= 300 ? Math.min(Math.floor(availW * 1.42), availH) : Math.max(280, availH)
+  let pageW = Math.min(availW, Math.floor(pageH / 1.18))
+  pageW = Math.max(200, Math.min(pageW, availW))
+  pageH = Math.max(280, Math.floor(pageH))
+  return { w: Math.floor(pageW), h: pageH, spread: false }
 }
 
 function useBookSize(rootRef) {
@@ -30,6 +68,7 @@ function useBookSize(rootRef) {
     fitBook(
       typeof window === 'undefined' ? 1200 : window.innerWidth,
       typeof window === 'undefined' ? 800 : window.innerHeight,
+      0,
       0,
       88,
     ),
@@ -47,18 +86,32 @@ function useBookSize(rootRef) {
           controls.offsetHeight +
           Number.parseFloat(style.marginTop || '0') +
           Number.parseFloat(style.marginBottom || '0') +
-          6
+          8
       }
-      const slotH = slot?.getBoundingClientRect().height || 0
+      const slotBox = slot?.getBoundingClientRect()
       setSize((prev) => {
-        const next = fitBook(window.innerWidth, window.innerHeight, slotH, controlsH)
-        if (Math.abs(prev.w - next.w) <= 1 && Math.abs(prev.h - next.h) <= 1) return prev
+        const next = fitBook(
+          window.innerWidth,
+          window.innerHeight,
+          slotBox?.width || 0,
+          slotBox?.height || 0,
+          controlsH,
+        )
+        if (
+          prev.spread === next.spread &&
+          Math.abs(prev.w - next.w) <= 1 &&
+          Math.abs(prev.h - next.h) <= 1
+        ) {
+          return prev
+        }
         return next
       })
     }
     measure()
     const ro = new ResizeObserver(measure)
     if (slot) ro.observe(slot)
+    const controls = root?.querySelector('.book-controls')
+    if (controls) ro.observe(controls)
     window.addEventListener('resize', measure)
     return () => {
       ro.disconnect()
@@ -69,484 +122,542 @@ function useBookSize(rootRef) {
   return size
 }
 
-function chunkBody(body, maxChars = 280) {
-  const text = String(body || '').trim()
-  if (!text) return []
-  if (text.length <= maxChars) return [text]
-
-  const chunks = []
-  let remaining = text
-  while (remaining.length > maxChars) {
-    let cut = remaining.lastIndexOf(' ', maxChars)
-    if (cut < maxChars * 0.45) {
-      const nl = remaining.lastIndexOf('\n', maxChars)
-      cut = nl > maxChars * 0.35 ? nl : maxChars
-    }
-    if (cut <= 0) cut = maxChars
-    chunks.push(remaining.slice(0, cut).trim())
-    remaining = remaining.slice(cut).trim()
-  }
-  if (remaining) chunks.push(remaining)
-  return chunks
-}
-
 function takeChunk(text, maxChars) {
   const value = String(text || '').trim()
   if (!value) return ['', '']
   if (value.length <= maxChars) return [value, '']
-  let cut = value.lastIndexOf(' ', maxChars)
+  const windowText = value.slice(0, maxChars)
+  const para = windowText.lastIndexOf('\n\n')
+  if (para >= Math.floor(maxChars * 0.35)) {
+    return [value.slice(0, para).trim(), value.slice(para).trim()]
+  }
+  let cut = windowText.lastIndexOf(' ')
   if (cut < maxChars * 0.45) {
-    const nl = value.lastIndexOf('\n', maxChars)
+    const nl = windowText.lastIndexOf('\n')
     cut = nl > maxChars * 0.35 ? nl : maxChars
   }
   if (cut <= 0) cut = Math.min(maxChars, value.length)
   return [value.slice(0, cut).trim(), value.slice(cut).trim()]
 }
 
-function paginateAnswer(title, body, firstLimit = 150, nextLimit = 220) {
-  const opening = title ? firstLimit : firstLimit + 40
-  const [first, rest] = takeChunk(body, opening)
+function paginateProse(text, firstLimit, nextLimit) {
+  const pages = []
+  let remaining = String(text || '').trim()
+  let guard = 0
+  while (remaining && guard < 80) {
+    const limit = pages.length === 0 ? firstLimit : nextLimit
+    if (remaining.length <= limit) {
+      pages.push(remaining)
+      break
+    }
+    const [chunk, rest] = takeChunk(remaining, limit)
+    if (!chunk || !rest || rest === remaining) {
+      pages.push(remaining)
+      break
+    }
+    pages.push(chunk)
+    remaining = rest
+    guard += 1
+  }
+  return pages.length ? pages : ['']
+}
+
+function paginateAnswer(title, body, firstLimit, nextLimit) {
+  const [first, rest] = takeChunk(body, firstLimit)
   if (!first) return [{ title, continued: '', body: '' }]
   const pages = [{ title, continued: '', body: first }]
   let remaining = rest
-  while (remaining) {
+  let guard = 0
+  while (remaining && guard < 80) {
     const [chunk, next] = takeChunk(remaining, nextLimit)
     if (!chunk || next === remaining) break
     pages.push({ title: '', continued: title, body: chunk })
     remaining = next
+    guard += 1
   }
   return pages
 }
 
-function parseSections(text, firstLimit, nextLimit) {
-  const sections = splitLetterSections(text)
-  if (!sections) {
-    return chunkBody(text, firstLimit + 40).map((body) => ({ title: '', continued: '', body }))
+function textBudget(w, h) {
+  const { tight, short, roomy } = pageTone(w, h)
+  const font = short ? 16 : roomy ? 18 : 17
+  const line = font * 1.72
+  const charsPerLine = Math.max(14, Math.floor((w - (short ? 48 : 64)) / (font * 0.62)))
+  const chars = (reserved) => {
+    const usable = h - reserved
+    const count = Math.floor(usable / line) - 1
+    const lines = count >= 1 ? count : 1
+    return Math.max(36, charsPerLine * lines)
   }
-
-  const pages = []
-  for (const section of sections) {
-    pages.push(...paginateAnswer(section.title, section.body, firstLimit, nextLimit))
-  }
-  return pages
-}
-
-function riseProps(instant, delay = 0, distance = 12) {
-  if (instant) return { initial: false }
+  const pad = short ? 40 : 52
+  const question = short ? 72 : 88
+  const continued = 28
+  const sign = short ? 32 : 38
+  const openHead = tight ? 78 : short ? 96 : 112
+  const run = short ? 46 : 54
+  const banner = tight ? 84 : short ? 108 : 128
   return {
-    initial: { opacity: 0, y: distance },
-    animate: { opacity: 1, y: 0 },
-    transition: { delay, duration: 0.66, ease: riseEase },
+    openingFirst: chars(pad + openHead + sign),
+    openingNext: chars(pad + run + sign),
+    personFirst: chars(pad + banner + question + sign),
+    personNext: chars(pad + run + question + sign),
+    personCont: chars(pad + run + question + continued + sign),
   }
+}
+
+function personSections(person, limits) {
+  const fromColumns = entryAnswerSections(person.entry)
+  if (fromColumns) {
+    return fromColumns.flatMap((section, index) =>
+      paginateAnswer(
+        section.title,
+        section.body,
+        index === 0 ? limits.personFirst : limits.personNext,
+        limits.personCont,
+      ),
+    )
+  }
+  const legacy = splitLetterSections(person.entry?.body || '')
+  if (!legacy) {
+    const body = String(person.entry?.body || '').trim()
+    if (!body) return []
+    return paginateProse(body, limits.personFirst, limits.personCont).map((chunk) => ({
+      title: '',
+      continued: '',
+      body: chunk,
+    }))
+  }
+  return legacy.flatMap((section, index) =>
+    paginateAnswer(
+      section.title,
+      section.body,
+      index === 0 ? limits.personFirst : limits.personNext,
+      limits.personCont,
+    ),
+  )
+}
+
+function wallPages(writers, w, h) {
+  if (!writers.length) return []
+  const { short } = pageTone(w, h)
+  const padX = short ? 16 : 20
+  const padY = short ? 16 : 22
+  const gap = 8
+  const nameH = 62
+  const innerW = Math.max(80, w - padX * 2)
+  const innerH = Math.max(70, h - padY * 2)
+  let cols = 2
+  if (writers.length >= 3 && innerW >= 270) cols = 3
+  if (writers.length >= 8 && innerW >= 360) cols = 4
+  if (writers.length === 1) cols = 1
+  const cellW = Math.floor((innerW - gap * (cols - 1)) / cols)
+  let photoH = Math.round(Math.min(cellW * 1.02, 148))
+  const rowsFor = (ph) => Math.max(1, Math.floor((innerH + gap) / (ph + nameH + gap)))
+  let rows = rowsFor(photoH)
+  while (rows * cols < writers.length && photoH > 62) {
+    photoH -= 8
+    const next = rowsFor(photoH)
+    if (next <= rows) break
+    rows = next
+  }
+  const per = Math.max(1, rows * cols)
+  const groups = []
+  for (let i = 0; i < writers.length; i += per) groups.push(writers.slice(i, i + per))
+  return groups.map((people, index) => ({
+    id: `wall-${index}`,
+    kind: 'wall',
+    people,
+    cols,
+    photoH,
+  }))
+}
+
+function buildPages(writers, w, h, signName) {
+  const limits = textBudget(w, h)
+  const opening = paginateProse(OPENING_PARAGRAPHS.join('\n\n'), limits.openingFirst, limits.openingNext)
+  const pages = [{ id: 'cover', kind: 'cover' }]
+  pages.push(...opening.map((body, index) => ({
+    id: `opening-${index}`,
+    kind: 'opening',
+    body,
+    first: index === 0,
+    last: index === opening.length - 1,
+    signName,
+  })))
+
+  pages.push(...wallPages(writers, w, h))
+
+  for (const person of writers) {
+    const sections = personSections(person, limits)
+    const sheets = sections.length
+      ? sections
+      : [{ title: '', continued: '', body: EMPTY_PAGE }]
+    sheets.forEach((section, index) => {
+      pages.push({
+        id: `${person.id}-${index}`,
+        kind: index === 0 ? 'person-open' : 'person',
+        person,
+        section,
+        pageInSection: index + 1,
+        sectionCount: sheets.length,
+        lastOfPerson: index === sheets.length - 1,
+      })
+    })
+  }
+
+  pages.push({
+    id: 'closing',
+    kind: 'closing',
+    body: CLOSING_BODY,
+    cue: true,
+  })
+
+  pages.forEach((page, index) => {
+    page.number = index + 1
+  })
+  return pages
 }
 
 function Answer({ section }) {
   const heading = section.title || section.continued
   return (
-    <div className="w-full max-w-[24rem]">
+    <div className="answer-block">
       {section.title ? (
         <h3 className="book-q font-hand text-rose">{section.title}</h3>
       ) : section.continued ? (
         <div>
           <p className="font-hand text-[1.05rem] leading-none text-rose/65">continued</p>
-          <h3 className="book-q mt-1 font-hand text-rose">
-            {section.continued}
-          </h3>
+          <h3 className="book-q mt-1 font-hand text-rose">{section.continued}</h3>
         </div>
       ) : null}
-      <p
-        className={`gift-answer whitespace-pre-wrap font-letter text-ink ${
-          heading ? 'mt-3' : ''
-        }`}
-      >
-        {section.body}
-      </p>
+      {section.body ? (
+        <p className={`gift-answer text-ink ${heading ? 'mt-2' : ''}`}>{section.body}</p>
+      ) : null}
     </div>
   )
 }
 
-function Cover({ instant = false }) {
+function Opening({ page }) {
   return (
-    <div className="gift-page gift-cover relative flex h-full flex-col items-center justify-end overflow-hidden px-5 pb-7 text-center text-paper sm:px-7 sm:pb-8">
-      <img src="/srishti-cover.jpg" alt="" className="absolute inset-0 h-full w-full object-cover" />
-      <div className="absolute inset-0 bg-gradient-to-t from-[#1f1713] via-[#2a201b]/70 to-[#2a201b]/20" />
-      <motion.div className="relative" {...riseProps(instant, 0, 16)}>
-        <p className="font-hand text-[1.15rem] tracking-wide text-paper/60">for my wife</p>
-        <h1 className="font-hand">For Srishti</h1>
-        <p className="mx-auto mt-3 max-w-[18rem] font-letter text-[17px] leading-relaxed text-paper/80 sm:text-[18px]">
-          They wrote this because they already miss you.
-        </p>
-        <p className="book-sign mt-5 font-hand text-blush-soft">turn the page</p>
-      </motion.div>
-    </div>
+    <>
+      {page.first ? (
+        <header className="opening-id">
+          <img className="opening-portrait" src="/srishti-cover.jpg" alt="" draggable="false" />
+          <div className="min-w-0">
+            <p className="font-hand text-[1.15rem] leading-none text-rose/75">for my wife</p>
+            <h2 className="book-display font-hand text-ink">Twinkle</h2>
+          </div>
+        </header>
+      ) : (
+        <header className="run-head">
+          <p className="book-name font-hand text-ink">Twinkle</p>
+          <p className="font-hand text-base leading-none text-rose/65">from me</p>
+        </header>
+      )}
+      <div className="answer-block">
+        <p className="diary-prose text-ink">{page.body}</p>
+      </div>
+      {page.last ? (
+        <p className="book-sign mt-2 shrink-0 font-hand text-love">— yours, {page.signName}</p>
+      ) : null}
+    </>
   )
 }
 
-function Contents({ writers, offset = 0, pageLabel, instant = false }) {
+function Wall({ page }) {
   return (
-    <div className="gift-page book-pad flex h-full flex-col overflow-hidden px-5 py-6 sm:px-7 sm:py-7">
-      <motion.p className="font-hand text-[1.05rem] text-rose/70" {...riseProps(instant)}>
-        the pages
-      </motion.p>
-      <motion.h2
-        className="book-display mt-1 font-hand text-ink"
-        {...riseProps(instant, 0.08)}
-      >
-        Everyone who wrote
-      </motion.h2>
-      {pageLabel ? <p className="mt-1 font-hand text-base text-rose/60">{pageLabel}</p> : null}
-      <SoftDivider className="my-3" />
-      <ul className="mt-1 flex min-h-0 flex-1 flex-col justify-evenly gap-1 overflow-hidden">
-        {writers.map((w, i) => (
-          <motion.li
-            key={w.id}
-            className="flex min-w-0 items-baseline gap-2"
-            {...riseProps(instant, 0.12 + i * 0.05, 8)}
-          >
-            <span className="w-6 shrink-0 font-hand text-lg text-rose/70">
-              {String(offset + i + 1).padStart(2, '0')}
-            </span>
-            <div className="h-7 w-7 shrink-0 self-center overflow-hidden rounded-full bg-paper-2 ring-2 ring-white">
-              {photoUrl(facePhotoPath(w.entry)) ? (
-                <img src={photoUrl(facePhotoPath(w.entry))} alt="" className="h-full w-full object-cover" />
+    <ul className="wall-grid" style={{ gridTemplateColumns: `repeat(${page.cols}, minmax(0, 1fr))` }}>
+      {page.people.map((person) => {
+        const photo = photoUrl(facePhotoPath(person.entry))
+        return (
+          <li key={person.id} className="wall-card">
+            <div className="wall-photo" style={{ '--photo': `${page.photoH}px` }}>
+              {photo ? (
+                <img src={photo} alt="" draggable="false" />
               ) : (
-                <div className="flex h-full w-full items-center justify-center font-hand text-sm text-ink-faint">
-                  {w.name.slice(0, 1)}
-                </div>
+                <span className="font-hand">{person.name.slice(0, 1)}</span>
               )}
             </div>
-            <p className="shrink-0 font-hand text-[1.4rem] leading-none text-ink sm:text-[1.55rem]">
-              {w.name.split(' ')[0]}
-            </p>
-            <span className="mb-[0.35em] h-px min-w-4 flex-1 border-b border-dotted border-rose/35" />
-            <p className="max-w-[7rem] truncate text-right font-letter text-[13px] text-ink-faint">
-              {relationToHer(w.entry) || 'with love'}
-            </p>
-          </motion.li>
-        ))}
-      </ul>
-    </div>
+            <p className="wall-name font-hand text-ink">{person.name}</p>
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 
-function LetterOpen({ person, section, pageLabel, instant = false }) {
+function PersonSheet({ page }) {
+  const { person, section, pageInSection, sectionCount, lastOfPerson } = page
+  const open = page.kind === 'person-open'
   const together = Boolean(person.entry?.with_photo_path)
   const photo = photoUrl(pagePhotoPath(person.entry))
   return (
-    <div className="gift-page book-pad flex h-full flex-col overflow-hidden px-5 py-6 sm:px-7 sm:py-7">
-      <motion.div className="flex items-center gap-3" {...riseProps(instant)}>
-        <div
-          className={
-            together
-              ? 'letter-polaroid shrink-0 !h-[5.15rem] !w-[7.35rem] !p-1.5 sm:!h-[5.85rem] sm:!w-[8.5rem]'
-              : 'letter-polaroid shrink-0 !h-[4.4rem] !w-[3.85rem] !p-1.5 sm:!h-[5.2rem] sm:!w-[4.5rem]'
-          }
-        >
-          {photo ? (
-            <img
-              src={photo}
-              alt=""
-              className={together ? 'h-full w-full bg-paper-2 object-contain' : 'h-full w-full object-cover'}
-            />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center bg-paper-2 font-hand text-2xl text-ink-faint">
-              {person.name.slice(0, 1)}
-            </div>
-          )}
-        </div>
-        <div className="min-w-0">
-          <h2 className="book-name font-hand text-ink">{person.name}</h2>
-          <p className="mt-1 font-letter text-base leading-snug text-ink-soft">
-            {relationToHer(person.entry) || 'for you'}
-          </p>
-          {pageLabel && <p className="mt-1.5 font-hand text-base text-rose/60">{pageLabel}</p>}
-        </div>
-      </motion.div>
-      <SoftDivider className="my-3" />
-      <motion.div className="min-h-0 flex-1 overflow-hidden" {...riseProps(instant, 0.15, 14)}>
-        <Answer section={section} />
-      </motion.div>
-      <motion.p className="book-sign mt-auto pt-3 font-hand text-rose/75" {...riseProps(instant, 0.35, 0)}>
-        — for you
-      </motion.p>
-    </div>
-  )
-}
-
-function LetterContinue({ person, section, pageLabel, instant = false }) {
-  return (
-    <div className="gift-page book-pad flex h-full flex-col overflow-hidden px-5 py-6 sm:px-7 sm:py-7">
-      <motion.div {...riseProps(instant)}>
-        <p className="book-name font-hand text-rose/70">{person.name}</p>
-        <p className="mt-1 font-hand text-base text-ink-faint">{pageLabel}</p>
-      </motion.div>
-      <SoftDivider className="my-3" />
-      <motion.div className="min-h-0 flex-1 overflow-hidden" {...riseProps(instant, 0.12, 14)}>
-        <Answer section={section} />
-      </motion.div>
-      <p className="book-sign mt-auto pt-3 font-hand text-rose/70">…</p>
-    </div>
-  )
-}
-
-function Closing({ cue, instant = false }) {
-  return (
-    <div className="gift-page book-pad flex h-full flex-col items-center justify-center overflow-hidden px-5 text-center sm:px-7">
-      <motion.p className="font-hand text-[1.15rem] text-rose/70" {...riseProps(instant)}>
-        don’t put us away
-      </motion.p>
-      <motion.h2 className="book-display mt-2 font-hand text-ink" {...riseProps(instant, 0.1)}>
-        We meant it
-      </motion.h2>
-      <SoftDivider className="my-4" />
-      <motion.p
-        className="max-w-[20rem] font-letter text-[17px] leading-relaxed text-ink-soft sm:text-[18px]"
-        {...riseProps(instant, 0.2)}
-      >
-        When the apartment goes quiet, we’re in here. Call if you want the real voice.
-      </motion.p>
-      {cue && (
-        <motion.p className="book-sign mt-5 font-hand text-rose/80" {...riseProps(instant, 0.45, 0)}>
-          then come back out
-        </motion.p>
+    <>
+      {open ? (
+        <header className="person-banner">
+          <div className={`diary-polaroid ${together ? 'is-together' : 'is-face'}`}>
+            {photo ? (
+              <img src={photo} alt="" draggable="false" />
+            ) : (
+              <span className="diary-initial font-hand">{person.name.slice(0, 1)}</span>
+            )}
+          </div>
+          <div className="min-w-0">
+            <p className="font-hand text-[1.05rem] leading-none text-rose/70">from</p>
+            <h2 className="book-display font-hand text-ink">{person.name}</h2>
+            {sectionCount > 1 ? (
+              <p className="font-hand text-base leading-none text-rose/60">
+                {pageInSection} of {sectionCount}
+              </p>
+            ) : null}
+          </div>
+        </header>
+      ) : (
+        <header className="run-head">
+          <p className="book-name font-hand text-ink">{person.name}</p>
+          {sectionCount > 1 ? (
+            <p className="font-hand text-base leading-none text-rose/60">
+              {pageInSection} of {sectionCount}
+            </p>
+          ) : null}
+        </header>
       )}
+      <Answer section={section} />
+      {lastOfPerson ? <p className="book-sign mt-2 shrink-0 font-hand text-rose/75">— for you</p> : null}
+    </>
+  )
+}
+
+function Closing({ page }) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-center text-center">
+      <p className="font-hand text-[1.15rem] text-rose/70">don’t put us away</p>
+      <h2 className="book-display mt-2 font-hand text-ink">We meant it</h2>
+      <p className="diary-prose mx-auto mt-4 max-w-[18rem] text-ink-soft">{page.body}</p>
+      {page.cue ? <p className="book-sign mt-5 font-hand text-rose/80">then come back out</p> : null}
     </div>
   )
 }
 
-function renderSlide(slide, instant) {
-  if (!instant) return slide.node
-  return cloneElement(slide.node, { instant: true })
+function pageClass(page) {
+  if (page.kind === 'cover') return ' is-cover'
+  if (page.kind === 'person-open') return ' person-open'
+  if (page.kind === 'person') return ' person-run'
+  return ''
+}
+
+function Cover() {
+  return (
+    <div className="book-cover">
+      <img className="book-cover-photo" src="/srishti-cover.jpg" alt="" draggable="false" />
+      <p className="book-cover-kicker font-hand text-rose/80">for my wife</p>
+      <h2 className="book-cover-title font-hand text-ink">Twinkle</h2>
+      <p className="book-cover-quiet">from all of us</p>
+    </div>
+  )
+}
+
+function PageFace({ page }) {
+  return (
+    <>
+      {page.kind === 'cover' && <Cover />}
+      {page.kind === 'opening' && <Opening page={page} />}
+      {page.kind === 'wall' && <Wall page={page} />}
+      {(page.kind === 'person-open' || page.kind === 'person') && <PersonSheet page={page} />}
+      {page.kind === 'closing' && <Closing page={page} />}
+      {page.kind === 'cover' ? null : <span className="diary-folio font-hand">{page.number}</span>}
+    </>
+  )
 }
 
 export default function GiftBook({ people = [], onReachEnd }) {
   const reduceMotion = useReducedMotion()
   const rootRef = useRef(null)
+  const bookRef = useRef(null)
+  const endFired = useRef(false)
+  const endTimer = useRef(null)
+  const handlers = useRef({})
+  const { w, h, spread } = useBookSize(rootRef)
+  const { short, tight, roomy } = pageTone(w, h)
+
   const writers = useMemo(
-    () => people.filter((p) => p.role === 'contributor' && p.entry),
+    () => people.filter((person) => person.role === 'contributor' && person.entry),
     [people],
   )
+  const signName = people.find((person) => person.role === 'admin')?.name || 'Shankar'
+  const pages = useMemo(() => buildPages(writers, w, h, signName), [writers, w, h, signName])
 
-  const [closingCue, setClosingCue] = useState(false)
-  const { w, h } = useBookSize(rootRef)
+  const bookKey = `${w}x${h}x${spread ? 'spread' : 'page'}x${pages.length}`
+  const [pageIndex, setPageIndex] = useState(0)
+  const [boundKey, setBoundKey] = useState(bookKey)
+  const [orientation, setOrientation] = useState(spread ? 'landscape' : 'portrait')
+  const [flipping, setFlipping] = useState(false)
+  const [ink, setInk] = useState(reduceMotion ? 'ready' : 'wait')
+  const inkRef = useRef(ink)
+  const pageRef = useRef(0)
 
-  const slides = useMemo(() => {
-    const firstLimit = h < 540 ? 112 : 150
-    const nextLimit = h < 540 ? 165 : 220
-    const namesPerPage = Math.max(4, Math.min(8, Math.floor((h - 156) / 52)))
-    const namePages = []
-    for (let i = 0; i < writers.length; i += namesPerPage) {
-      namePages.push(writers.slice(i, i + namesPerPage))
-    }
-    if (!namePages.length) namePages.push([])
+  if (boundKey !== bookKey) {
+    setBoundKey(bookKey)
+    setPageIndex(0)
+    setOrientation(spread ? 'landscape' : 'portrait')
+    setFlipping(false)
+  }
 
-    const list = [{ id: 'cover', node: <Cover /> }]
-    namePages.forEach((group, page) => {
-      list.push({
-        id: `contents-${page}`,
-        node: (
-          <Contents
-            writers={group}
-            offset={page * namesPerPage}
-            pageLabel={namePages.length > 1 ? `${page + 1} of ${namePages.length}` : ''}
-          />
-        ),
-      })
-    })
-
-    for (const person of writers) {
-      const fromColumns = entryAnswerSections(person.entry)
-      const sections = fromColumns
-        ? fromColumns.flatMap((section) => paginateAnswer(section.title, section.body, firstLimit, nextLimit))
-        : parseSections(person.entry?.body || '', firstLimit, nextLimit)
-      if (!sections.length) {
-        list.push({
-          id: `${person.id}-empty`,
-          node: (
-            <LetterOpen
-              person={person}
-              section={{ title: '', body: 'This page is still empty. They’re writing it.' }}
-            />
-          ),
-        })
-        continue
-      }
-      sections.forEach((section, i) => {
-        const pageLabel = sections.length > 1 ? `${i + 1} of ${sections.length}` : ''
-        list.push({
-          id: `${person.id}-${i}`,
-          node:
-            i === 0 ? (
-              <LetterOpen person={person} section={section} pageLabel={pageLabel} />
-            ) : (
-              <LetterContinue person={person} section={section} pageLabel={pageLabel} />
-            ),
-        })
-      })
-    }
-
-    list.push({ id: 'closing', node: <Closing cue={closingCue} /> })
-    return list
-  }, [writers, closingCue, h])
-
-  const [index, setIndex] = useState(0)
-  const [turn, setTurn] = useState(null)
-  const [fade, setFade] = useState(false)
-  const pointer = useRef({ x: 0, y: 0, active: false })
-  const endFired = useRef(false)
-  const turnRef = useRef(null)
-  const pageIndex = Math.min(index, Math.max(0, slides.length - 1))
-  const pageRef = useRef(pageIndex)
-  pageRef.current = pageIndex
+  const landscape = orientation === 'landscape'
+  const atStart = pageIndex <= 0
+  const atEnd = atBookEnd(pageIndex, pages.length, landscape)
+  const shownRight = seesPair(pageIndex, pages.length, landscape)
+  const label = shownRight ? `${pageIndex + 1}–${pageIndex + 2}` : `${pageIndex + 1}`
+  const stageW = spread ? w * 2 : w
 
   useEffect(() => {
-    turnRef.current = turn
-  }, [turn])
-
-  const finish = useCallback((completed) => {
-    if (!completed || turnRef.current !== completed) return
-    turnRef.current = null
-    setTurn(null)
-    setIndex(completed.to)
-  }, [])
+    inkRef.current = ink
+  }, [ink])
 
   useEffect(() => {
-    if (!turn || turn.phase !== 'prep') return
-    let alive = true
-    const frame = requestAnimationFrame(() => {
-      const leaf = document.querySelector('.book-leaf')
-      if (leaf && turn.dir < 0) {
-        leaf.classList.remove('is-instant')
-        void leaf.offsetWidth
-      }
-      requestAnimationFrame(() => {
-        if (!alive) return
-        setTurn((current) => {
-          if (!current || current.phase !== 'prep') return current
-          const running = { ...current, phase: 'run' }
-          turnRef.current = running
-          return running
-        })
-      })
-    })
+    pageRef.current = pageIndex
+  }, [pageIndex])
+
+  useEffect(() => {
+    if (reduceMotion) return undefined
+    const show = window.setTimeout(() => setInk('ink'), 1500)
+    const done = window.setTimeout(() => setInk('ready'), 2520)
     return () => {
-      alive = false
-      cancelAnimationFrame(frame)
+      window.clearTimeout(show)
+      window.clearTimeout(done)
     }
-  }, [turn])
+  }, [reduceMotion])
 
-  useEffect(() => {
-    if (!turn || turn.phase !== 'run') return
-    const completed = turn
-    const timer = window.setTimeout(() => finish(completed), TURN_MS + 140)
-    return () => window.clearTimeout(timer)
-  }, [turn, finish])
+  useEffect(() => () => window.clearTimeout(endTimer.current), [])
 
-  const go = useCallback(
-    (next) => {
-      if (turnRef.current) return
-      const current = pageRef.current
-      const clamped = Math.max(0, Math.min(slides.length - 1, next))
-      if (clamped === current) return
-      if (clamped === slides.length - 1 && onReachEnd && !endFired.current) {
+  const notePage = useCallback(
+    (index, mode) => {
+      const next = Number(index) || 0
+      setPageIndex(next)
+      const wide = mode ? mode === 'landscape' : landscape
+      const reached = atBookEnd(next, pages.length, wide)
+      if (reached && onReachEnd && !endFired.current && pages.length > 1) {
         endFired.current = true
-        setClosingCue(true)
-        window.setTimeout(() => onReachEnd(), 2000)
+        endTimer.current = window.setTimeout(() => onReachEnd(), 2000)
       }
-      if (reduceMotion) {
-        setFade(true)
-        setIndex(clamped)
-        window.setTimeout(() => setFade(false), 200)
-        return
-      }
-      const nextTurn = { from: current, to: clamped, dir: clamped > current ? 1 : -1, phase: 'prep' }
-      turnRef.current = nextTurn
-      setTurn(nextTurn)
     },
-    [slides.length, onReachEnd, reduceMotion],
+    [landscape, onReachEnd, pages.length],
   )
 
   useEffect(() => {
-    const onKey = (e) => {
-      if (e.key === 'ArrowRight') go(pageRef.current + 1)
-      if (e.key === 'ArrowLeft') go(pageRef.current - 1)
+    handlers.current = {
+      flip(event) {
+        setFlipping(false)
+        notePage(event?.data, null)
+      },
+      state(event) {
+        const name = event?.data
+        setFlipping(name === 'flipping' || name === 'user_fold')
+      },
+      orientation(event) {
+        if (event?.data === 'portrait' || event?.data === 'landscape') setOrientation(event.data)
+      },
+      init(event) {
+        const mode = event?.data?.mode
+        if (mode === 'portrait' || mode === 'landscape') setOrientation(mode)
+        setPageIndex(Number(event?.data?.page) || 0)
+        setFlipping(false)
+      },
+    }
+  }, [notePage])
+
+  const turn = useCallback(
+    (dir) => {
+      if (inkRef.current !== 'ready') return
+      const flip = bookRef.current?.pageFlip?.()
+      if (!flip) return
+      const index = pageRef.current
+      const count = flip.getPageCount?.() ?? pages.length
+      const mode = flip.getOrientation?.() || (spread ? 'landscape' : 'portrait')
+      const wide = mode === 'landscape'
+      const ended = atBookEnd(index, count, wide)
+      if (dir > 0 && ended) return
+      if (dir < 0 && index <= 0) return
+      try {
+        if (reduceMotion) {
+          if (dir > 0) flip.turnToNextPage()
+          else flip.turnToPrevPage()
+        } else if (dir > 0) flip.flipNext('top')
+        else flip.flipPrev('top')
+      } catch {
+        /* already on the last sheet */
+      }
+    },
+    [pages.length, reduceMotion, spread],
+  )
+
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.target instanceof Element && event.target.closest('input, textarea')) return
+      if (event.key === 'ArrowRight') {
+        event.preventDefault()
+        turn(1)
+      }
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault()
+        turn(-1)
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [go])
-
-  const onPointerDown = (e) => {
-    if (e.pointerType === 'mouse' && e.button !== 0) return
-    pointer.current = { x: e.clientX, y: e.clientY, active: true }
-  }
-
-  const onPointerUp = (e) => {
-    if (!pointer.current.active) return
-    pointer.current.active = false
-    const dx = e.clientX - pointer.current.x
-    const dy = e.clientY - pointer.current.y
-    if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.2) return
-    if (dx < 0) go(pageRef.current + 1)
-    else go(pageRef.current - 1)
-  }
-
-  const onLeafTransitionEnd = (e) => {
-    if (e.propertyName !== 'rotate' || e.target !== e.currentTarget) return
-    finish(turnRef.current)
-  }
-
-  const baseIndex = !turn ? pageIndex : turn.dir > 0 ? turn.to : turn.from
-  const leafIndex = turn ? (turn.dir > 0 ? turn.from : turn.to) : null
-  const leafTurned = Boolean(turn) && (turn.dir > 0 ? turn.phase === 'run' : turn.phase === 'prep')
-  const leafInstant = Boolean(turn) && turn.dir < 0 && turn.phase === 'prep'
-  const stageTurn =
-    turn?.phase === 'run' ? (turn.dir > 0 ? 'is-turning-forward' : 'is-turning-back') : ''
-  const busy = Boolean(turn)
+  }, [turn])
 
   return (
-    <div ref={rootRef} className="book-fit relative mx-auto flex w-full max-w-full flex-col items-center select-none">
-      <div className="relative" style={{ width: w, height: h }}>
-        <div className="pointer-events-none absolute -inset-6 -z-10 rounded-[45%] bg-[radial-gradient(ellipse,rgb(42_35_28/0.22),transparent_68%)] blur-2xl sm:-inset-10" />
-        <div className="pointer-events-none absolute -bottom-4 left-1/2 h-8 w-[70%] -translate-x-1/2 rounded-full bg-rose/20 blur-xl" />
-
-        <div
-          className={`book-viewport${h < 540 ? ' is-short' : ''}`}
-          style={{ width: w, height: h }}
-          onPointerDown={onPointerDown}
-          onPointerUp={onPointerUp}
-          onPointerCancel={() => {
-            pointer.current.active = false
-          }}
+    <div
+      ref={rootRef}
+      className={`book-fit is-${ink}${spread ? ' is-spread' : ' is-single'}${short ? ' is-short' : ''}${tight ? ' is-tight' : ''}${roomy ? ' is-roomy' : ''} relative mx-auto flex w-full max-w-full flex-col items-center select-none`}
+    >
+      <div className={`book-board${spread ? ' is-spread' : ' is-single'}`}>
+        <div className="diary-shell" style={{ width: stageW, height: h }}>
+        <div className="diary-glow" aria-hidden="true" />
+        <HTMLFlipBook
+          key={bookKey}
+          ref={bookRef}
+          className="diary-flip"
+          width={w}
+          height={h}
+          size="fixed"
+          minWidth={w}
+          maxWidth={w}
+          minHeight={h}
+          maxHeight={h}
+          drawShadow
+          flippingTime={reduceMotion ? 1 : 900}
+          usePortrait
+          startPage={0}
+          startZIndex={2}
+          autoSize={false}
+          maxShadowOpacity={0.5}
+          showCover={false}
+          mobileScrollSupport
+          clickEventForward
+          useMouseEvents
+          swipeDistance={40}
+          showPageCorners
+          disableFlipByClick={false}
+          renderOnlyPageLengthChange
+          style={{ width: stageW, height: h }}
+          onFlip={(event) => handlers.current.flip(event)}
+          onChangeState={(event) => handlers.current.state(event)}
+          onChangeOrientation={(event) => handlers.current.orientation(event)}
+          onInit={(event) => handlers.current.init(event)}
         >
-          <div className={`book-stage ${stageTurn}`}>
-            <div className="book-sheet">
-              <div
-                className={`book-page-shadow h-full w-full overflow-hidden rounded-r-2xl rounded-l-[6px] ring-1 ring-ink/10 ${
-                  fade ? 'is-fading' : ''
-                }`}
-              >
-                {renderSlide(slides[baseIndex], Boolean(turn))}
-              </div>
+          {pages.map((page) => (
+            <div
+              key={page.id}
+              className={`gift-page book-pad${pageClass(page)}`}
+              data-kind={page.kind}
+              data-density="soft"
+            >
+              <PageFace page={page} />
             </div>
-
-            <div className="book-cast" aria-hidden="true" />
-
-            {leafIndex != null && (
-              <div
-                className={`book-leaf${leafTurned ? ' is-turned' : ''}${leafInstant ? ' is-instant' : ''}`}
-                onTransitionEnd={onLeafTransitionEnd}
-              >
-                <div className="book-leaf-face">
-                  <div className="book-page-shadow h-full w-full overflow-hidden rounded-r-2xl rounded-l-[6px] ring-1 ring-ink/10">
-                    {renderSlide(slides[leafIndex], true)}
-                  </div>
-                  <div className="book-leaf-shade" aria-hidden="true" />
-                </div>
-              </div>
-            )}
-
-            <div className="book-spine" aria-hidden="true" />
-          </div>
+          ))}
+        </HTMLFlipBook>
         </div>
       </div>
 
@@ -555,21 +666,24 @@ export default function GiftBook({ people = [], onReachEnd }) {
           <button
             type="button"
             className="btn btn-ghost book-nav book-nav-prev h-11 w-11 rounded-full p-0 sm:h-12 sm:w-12 disabled:opacity-30"
-            disabled={pageIndex === 0 || busy}
-            onClick={() => go(pageIndex - 1)}
-            aria-label="Previous page"
+            disabled={atStart || flipping || ink !== 'ready'}
+            onClick={() => turn(-1)}
+            aria-label={landscape ? 'Previous pages' : 'Previous page'}
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
-          <p className="min-w-[4.5rem] text-center font-hand text-[1.2rem] text-ink-soft sm:text-[1.35rem]">
-            {pageIndex + 1} / {slides.length}
+          <p
+            className="min-w-[4.5rem] text-center font-hand text-[1.2rem] text-ink-soft sm:text-[1.35rem]"
+            aria-live="polite"
+          >
+            {label} / {pages.length}
           </p>
           <button
             type="button"
             className="btn btn-ghost book-nav book-nav-next h-11 w-11 rounded-full p-0 sm:h-12 sm:w-12 disabled:opacity-30"
-            disabled={pageIndex === slides.length - 1 || busy}
-            onClick={() => go(pageIndex + 1)}
-            aria-label="Next page"
+            disabled={atEnd || flipping || ink !== 'ready'}
+            onClick={() => turn(1)}
+            aria-label={landscape ? 'Next pages' : 'Next page'}
           >
             <ChevronRight className="h-5 w-5" />
           </button>

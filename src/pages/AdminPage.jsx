@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Loader2 } from 'lucide-react'
+import { Loader2, MessageCircle, Trash2 } from 'lucide-react'
 import { whatsAppInvite, writingStatus } from '../lib/invite'
 import {
+  answersFromEntry,
   clearAllDetails,
   createContributor,
   deleteContributor,
@@ -14,6 +15,45 @@ import { isDemo } from '../lib/supabase'
 import './AdminPage.css'
 
 const ADMIN_KEY = 'for-srishti-admin'
+
+const PAGE_MARKS = [
+  { key: 'herself', label: 'herself' },
+  { key: 'memory', label: 'a day' },
+  { key: 'carry', label: 'carry' },
+  { key: 'quiet', label: 'quiet' },
+  { key: 'note', label: 'a note' },
+]
+
+function roleWord(person) {
+  const label = person.role === 'admin' ? 'Shankar' : person.role === 'srishti' ? 'Twinkle' : ''
+  if (!label) return ''
+  const name = String(person.name || '').trim().toLocaleLowerCase()
+  if (name === label.toLocaleLowerCase()) return ''
+  return label
+}
+
+function dayLabel(stamp) {
+  if (!stamp) return ''
+  const date = new Date(stamp)
+  if (Number.isNaN(date.getTime())) return ''
+  const sameYear = date.getFullYear() === new Date().getFullYear()
+  return date.toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: sameYear ? undefined : 'numeric',
+  })
+}
+
+function pageMarks(person) {
+  const answers = answersFromEntry(person.entry)
+  const marks = PAGE_MARKS.map((page) => ({
+    ...page,
+    filled: Boolean(String(answers[page.key] || '').trim()),
+  }))
+  const filled = marks.filter((mark) => mark.filled).length
+  if (!filled && writingStatus(person) === 'written') return { kind: 'letter' }
+  return { kind: 'pages', marks, filled }
+}
 
 async function copyText(text) {
   try {
@@ -35,6 +75,137 @@ async function copyText(text) {
   const ok = document.execCommand('copy')
   document.body.removeChild(area)
   if (!ok) throw new Error('Could not copy that link.')
+}
+
+function PageLine({ person }) {
+  const pages = pageMarks(person)
+  if (pages.kind === 'letter') return <p className="admin-page-line font-hand text-ink">a letter</p>
+  return (
+    <p className="admin-page-line font-hand">
+      <span className="admin-page-count">
+        {pages.filled} of {pages.marks.length}
+      </span>
+      {pages.marks.map((mark, index) => (
+        <span key={mark.key} className={mark.filled ? 'is-filled' : 'is-open'}>
+          {index > 0 ? <span className="admin-page-dot"> · </span> : null}
+          {mark.label}
+        </span>
+      ))}
+    </p>
+  )
+}
+
+function PersonActions({ person, copiedId, onCopy, onRead, onRemove }) {
+  const ask = whatsAppInvite(person)
+  return (
+    <div className="admin-actions">
+      {person.role !== 'srishti' && (
+        <a
+          className="admin-icon"
+          href={ask.href}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={`WhatsApp ${person.name}`}
+          title={`WhatsApp ${person.name}`}
+        >
+          <MessageCircle aria-hidden="true" strokeWidth={1.75} />
+        </a>
+      )}
+      <button type="button" className="admin-chip font-hand" onClick={() => onCopy(person)}>
+        {copiedId === person.id ? 'Copied' : 'Copy link'}
+      </button>
+      <Link className="admin-chip font-hand" to={`/p/${person.token}`} target="_blank" rel="noreferrer">
+        Open
+      </Link>
+      {person.entry && (
+        <button type="button" className="admin-chip font-hand" onClick={() => onRead(person)}>
+          Read
+        </button>
+      )}
+      <button
+        type="button"
+        className="admin-icon admin-icon-remove"
+        onClick={() => onRemove(person)}
+        aria-label={`Remove ${person.name}`}
+        title={`Remove ${person.name}`}
+      >
+        <Trash2 aria-hidden="true" strokeWidth={1.75} />
+      </button>
+    </div>
+  )
+}
+
+function PersonRow({ person, copiedId, onCopy, onRead, onRemove }) {
+  const status = writingStatus(person)
+  const relation = relationToHer(person.entry)
+  const wroteAt = person.entry?.updated_at || person.entry?.created_at
+  const when = status === 'written' ? dayLabel(wroteAt) : dayLabel(person.created_at)
+  const whenWord = status === 'written' ? 'wrote' : 'added'
+  const role = roleWord(person)
+
+  return (
+    <tr className="admin-person">
+      <td className="admin-cell admin-cell-who">
+        <div className="admin-who">
+          <p className="admin-name font-hand text-ink">{person.name}</p>
+          {role && <p className="admin-role font-hand">{role}</p>}
+        </div>
+      </td>
+      <td className="admin-cell admin-cell-relation">
+        <p className="admin-relation font-serif italic text-ink-soft">{relation || '—'}</p>
+      </td>
+      <td className="admin-cell admin-cell-pages">
+        <div className="admin-pages">
+          {status === 'written' ? (
+            <PageLine person={person} />
+          ) : status === 'waiting' ? (
+            <p className="admin-page-line font-hand text-rose">no page yet</p>
+          ) : (
+            <p className="admin-page-line font-hand text-love">her book</p>
+          )}
+        </div>
+      </td>
+      <td className="admin-cell admin-cell-when">
+        <p className="admin-when" title={when ? `${whenWord} ${when}` : undefined}>
+          <span className="font-hand text-ink">{when || '—'}</span>
+          {when && <span className="font-serif italic text-ink-faint">{whenWord}</span>}
+        </p>
+      </td>
+      <td className="admin-cell admin-cell-actions">
+        <PersonActions
+          person={person}
+          copiedId={copiedId}
+          onCopy={onCopy}
+          onRead={onRead}
+          onRemove={onRemove}
+        />
+      </td>
+    </tr>
+  )
+}
+
+function LedgerGroup({ title, count, tone, people, empty, rowProps }) {
+  return (
+    <tbody>
+      <tr className="admin-band">
+        <td colSpan={5} className={`admin-band-cell ${tone}`}>
+          <div className="admin-band-row">
+            <h2 className="font-hand">{title}</h2>
+            <p className="font-hand">{count}</p>
+          </div>
+        </td>
+      </tr>
+      {people.length === 0 && empty ? (
+        <tr className="admin-empty-row">
+          <td colSpan={5} className="admin-empty font-serif italic text-ink-soft">
+            {empty}
+          </td>
+        </tr>
+      ) : (
+        people.map((person) => <PersonRow key={person.id} person={person} {...rowProps} />)
+      )}
+    </tbody>
+  )
 }
 
 /**
@@ -179,14 +350,17 @@ export default function AdminPage() {
   }
 
   const writers = people.filter((p) => p.role !== 'srishti')
-  const written = writers.filter((p) => writingStatus(p) === 'written').length
-  const waiting = writers.filter((p) => writingStatus(p) === 'waiting').length
+  const writtenPeople = writers.filter((p) => writingStatus(p) === 'written')
+  const waitingPeople = writers.filter((p) => writingStatus(p) === 'waiting')
+  const hers = people.filter((p) => p.role === 'srishti')
+  const written = writtenPeople.length
+  const waiting = waitingPeople.length
 
   if (!authed) {
     return (
       <main className="admin-desk mx-auto flex min-h-[100dvh] w-full max-w-sm flex-col justify-center px-5 py-8">
-        <p className="font-hand text-[1.15rem] leading-none text-rose/75">just for you</p>
-        <h1 className="mt-2 font-hand text-[2rem] leading-[1.05] text-ink sm:text-[2.15rem]">The people you asked</h1>
+        <p className="font-hand text-[1.15rem] text-rose/75">just for you</p>
+        <h1 className="mt-2 font-hand text-[2rem] text-ink sm:text-[2.15rem]">The people you asked</h1>
         <p className="mt-3 font-serif text-base italic leading-snug text-ink-soft">
           The list of who still needs to write for her.
         </p>
@@ -212,43 +386,64 @@ export default function AdminPage() {
     )
   }
 
+  const statusLine = !ready
+    ? 'One second…'
+    : people.length === 0
+      ? 'Nobody on the list yet.'
+      : waiting === 0
+        ? 'Everyone you asked has written.'
+        : 'Send a page to anyone still waiting. Read the ones already in the book.'
+
+  const rowProps = {
+    copiedId,
+    onCopy: copyLink,
+    onRead: setPreview,
+    onRemove: remove,
+  }
+
   return (
-    <main className="admin-desk mx-auto w-full max-w-[42rem] px-5 pb-8 pt-5 sm:px-8 sm:pt-6">
-      <header className="text-center">
-        <p className="font-hand text-[1.15rem] leading-none text-rose/75">for Srishti</p>
-        <h1 className="mt-2 font-hand text-[2rem] leading-[1.05] text-ink sm:text-[2.15rem]">The people you asked</h1>
-        <p className="quiet-copy mx-auto mt-3 font-serif italic text-ink-soft">
-          {!ready
-            ? 'One second…'
-            : people.length === 0
-              ? 'Nobody on the list yet.'
-              : waiting === 0
-                ? 'Everyone you asked has written.'
-                : `${written} have written. ${waiting} still waiting.`}
-        </p>
-        <p className="mt-2 font-serif text-sm italic text-ink-faint">
-          {isDemo
-            ? 'Saved in this browser until a database is configured.'
-            : 'Loaded from the database. Removing someone deletes them there.'}
-        </p>
-        <div className="mt-3 flex flex-wrap justify-center gap-1.5">
-          <Link to="/" className="btn btn-ghost">
+    <main className="admin-desk mx-auto w-full max-w-[120rem] px-4 pb-10 pt-4 sm:px-6 lg:px-8">
+      <header className="admin-head">
+        <div className="admin-head-copy">
+          <p className="font-hand text-[1.15rem] text-rose/75">for Twinkle</p>
+          <h1 className="mt-1 font-hand text-[2rem] text-ink sm:text-[2.35rem]">The people you asked</h1>
+          <p className="mt-1 max-w-[36rem] font-serif text-[0.98rem] italic leading-snug text-ink-soft">{statusLine}</p>
+          <p className="mt-1 font-serif text-sm italic text-ink-faint">
+            {isDemo
+              ? 'Saved in this browser until a database is configured.'
+              : 'Loaded from the database. Removing someone deletes them there.'}
+          </p>
+        </div>
+        {ready && (
+          <p className="admin-tally">
+            <span className="font-hand text-rose">{waiting}</span>
+            <span className="font-serif italic">still waiting</span>
+            <span className="admin-tally-dot" aria-hidden="true" />
+            <span className="font-hand text-sage">{written}</span>
+            <span className="font-serif italic">have written</span>
+            <span className="admin-tally-dot" aria-hidden="true" />
+            <span className="font-hand text-ink">{people.length}</span>
+            <span className="font-serif italic">on the list</span>
+          </p>
+        )}
+        <nav className="admin-nav" aria-label="Admin">
+          <Link to="/" className="admin-chip font-hand">
             Her book
           </Link>
-          <Link to="/write" className="btn btn-ghost">
+          <Link to="/write" className="admin-chip font-hand">
             Home
           </Link>
-          <button type="button" className="btn btn-ghost text-rose" onClick={clearAll} disabled={busy}>
+          <button type="button" className="admin-chip admin-chip-danger font-hand" onClick={clearAll} disabled={busy}>
             Delete all details
           </button>
-        </div>
+        </nav>
       </header>
 
-      <form onSubmit={invite} className="paper-sheet mt-5 rounded-2xl px-3.5 py-3 sm:px-4">
-        <p className="font-serif text-base italic leading-snug text-ink-soft">
-          Someone missing? Add their name, then send them their page.
-        </p>
-        <div className="mt-2.5 grid gap-1.5 sm:grid-cols-[1fr_9.75rem_auto] sm:items-center">
+      <form onSubmit={invite} className="paper-sheet admin-add mt-4 rounded-2xl">
+        <div className="admin-add-row">
+          <p className="font-serif text-[0.98rem] italic leading-snug text-ink-soft">
+            Someone missing? Add their name, then send them their page.
+          </p>
           <input
             className="field font-hand"
             placeholder="Their name"
@@ -257,10 +452,10 @@ export default function AdminPage() {
             required
             autoComplete="off"
           />
-          <select className="field" value={role} onChange={(e) => setRole(e.target.value)}>
+          <select className="field" value={role} onChange={(e) => setRole(e.target.value)} aria-label="Who they are">
             <option value="contributor">Writing for her</option>
             <option value="admin">Shankar</option>
-            <option value="srishti">Srishti</option>
+            <option value="srishti">Twinkle</option>
           </select>
           <button type="submit" disabled={busy} className="btn btn-primary">
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
@@ -275,58 +470,77 @@ export default function AdminPage() {
         )}
       </form>
 
-      <ul className="paper-sheet mt-3 divide-y divide-rose/15 overflow-hidden rounded-2xl">
-        {people.map((p) => {
-          const status = writingStatus(p)
-          const ask = whatsAppInvite(p)
-          return (
-            <li key={p.id} className="px-3.5 py-1.5 sm:px-4">
-              <div className="flex items-baseline justify-between gap-3">
-                <p className="min-w-0 font-hand text-[1.5rem] leading-none text-ink">{p.name}</p>
-                {status && (
-                  <p className={`shrink-0 font-hand text-[1.15rem] leading-none ${status === 'written' ? 'text-sage' : 'text-rose'}`}>
-                    {status}
-                  </p>
-                )}
-              </div>
-              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                {p.role !== 'srishti' && (
-                  <a className="btn btn-primary" href={ask.href} target="_blank" rel="noreferrer">
-                    WhatsApp
-                  </a>
-                )}
-                <button type="button" className="btn btn-ghost" onClick={() => copyLink(p)}>
-                  {copiedId === p.id ? 'Copied' : 'Copy link'}
-                </button>
-                <Link className="btn btn-ghost" to={`/p/${p.token}`} target="_blank" rel="noreferrer">
-                  Open
-                </Link>
-                {p.entry && (
-                  <button type="button" className="btn btn-ghost" onClick={() => setPreview(p)}>
-                    Read
-                  </button>
-                )}
-                <button type="button" className="btn btn-ghost text-rose" onClick={() => remove(p)}>
-                  Remove
-                </button>
-              </div>
-            </li>
-          )
-        })}
-      </ul>
+      {ready && people.length > 0 && (
+        <div className="paper-sheet admin-ledger mt-3 rounded-2xl">
+          <table className="admin-table">
+            <colgroup>
+              <col className="admin-col-name" />
+              <col className="admin-col-relation" />
+              <col className="admin-col-pages" />
+              <col className="admin-col-when" />
+              <col className="admin-col-actions" />
+            </colgroup>
+            <thead className="admin-cols font-serif italic text-ink-faint">
+              <tr>
+                <th scope="col" className="admin-col-name">
+                  name
+                </th>
+                <th scope="col" className="admin-col-relation">
+                  to her
+                </th>
+                <th scope="col" className="admin-col-pages">
+                  pages
+                </th>
+                <th scope="col" className="admin-col-when">
+                  when
+                </th>
+                <th scope="col" className="admin-col-actions">
+                  actions
+                </th>
+              </tr>
+            </thead>
+            <LedgerGroup
+              title="Still waiting"
+              count={waiting}
+              tone="is-wait"
+              people={waitingPeople}
+              empty="No one left to nudge."
+              rowProps={rowProps}
+            />
+            <LedgerGroup
+              title="Have written"
+              count={written}
+              tone="is-written"
+              people={writtenPeople}
+              empty="No pages in the book yet."
+              rowProps={rowProps}
+            />
+            {hers.length > 0 && (
+              <LedgerGroup title="Twinkle" count={hers.length} tone="is-hers" people={hers} rowProps={rowProps} />
+            )}
+          </table>
+        </div>
+      )}
 
       {preview && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-ink/35 p-4 sm:items-center"
-          onClick={() => setPreview(null)}
-        >
+        <div className="admin-read" onClick={() => setPreview(null)}>
           <article
-            className="paper-sheet max-h-[85dvh] w-full max-w-[38rem] overflow-y-auto rounded-2xl px-5 py-4 sm:px-6"
+            className="paper-sheet admin-preview"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="admin-read-title"
             onClick={(e) => e.stopPropagation()}
           >
-            <h2 className="font-hand text-[1.85rem] leading-none text-ink">{preview.name}</h2>
+            <h2 id="admin-read-title" className="font-hand text-[1.85rem] text-ink">
+              {preview.name}
+            </h2>
             {relationToHer(preview.entry) && (
               <p className="mt-1 font-serif text-base italic text-ink-soft">{relationToHer(preview.entry)}</p>
+            )}
+            {writingStatus(preview) === 'written' && (
+              <div className="mt-2">
+                <PageLine person={preview} />
+              </div>
             )}
             <div className="ink-rule my-3" />
             <p className="whitespace-pre-wrap font-serif text-base leading-[1.65] text-ink">

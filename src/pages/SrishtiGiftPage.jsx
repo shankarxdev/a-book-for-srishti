@@ -203,7 +203,7 @@ export default function SrishtiGiftPage({ people }) {
               <p className="scene-kicker font-hand tracking-wide text-rose/70">my wife</p>
             </FadeIn>
             <FadeIn delay={0.4} reduceMotion={reduceMotion}>
-              <h1 className="scene-title font-hand text-ink">Srishti</h1>
+              <h1 className="scene-title font-hand text-ink">Twinkle</h1>
             </FadeIn>
             <FadeIn delay={0.75} reduceMotion={reduceMotion}>
               <p className="scene-copy font-serif italic text-ink-soft">
@@ -459,21 +459,21 @@ export default function SrishtiGiftPage({ people }) {
           <motion.div
             key="book"
             className="gift-book-frame relative z-10 flex min-h-[100dvh] w-full flex-col items-center pb-8 pt-14 safe-pad"
-            initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.99 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
+            initial={{ opacity: 1 }}
+            animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ type: 'tween', duration: 0.85, ease }}
+            transition={{ type: 'tween', duration: 0.45, ease }}
           >
-            <div className="gift-book-head shrink-0 text-center">
+            <div className={`gift-book-head shrink-0 text-center${reduceMotion ? '' : ' is-rising'}`}>
               <p className="font-hand text-[1.15rem] tracking-wide text-love/70">your book</p>
               <p className="gift-book-title font-hand text-ink-soft">From all of us</p>
             </div>
-            <div className="gift-book-slot flex w-full items-center justify-center">
+            <div className={`gift-book-slot flex w-full items-center justify-center${reduceMotion ? '' : ' is-rising'}`}>
               <GiftBook key="gift-book" people={people} onReachEnd={() => setAct('epilogue')} />
             </div>
             <button
               type="button"
-              className="gift-book-skip ink-link mt-4 shrink-0 font-hand text-[1.15rem] text-rose/65"
+              className={`gift-book-skip ink-link mt-4 shrink-0 font-hand text-[1.15rem] text-rose/65${reduceMotion ? '' : ' is-rising'}`}
               onClick={() => setAct('epilogue')}
             >
               skip to the end

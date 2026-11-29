@@ -119,7 +119,7 @@ export default function HomePage() {
               <p className="font-hand text-[1.15rem] text-rose/70">for the people who love her</p>
               <h1 className="display-title mt-3 font-hand text-ink">Write her something</h1>
               <p className="quiet-copy mx-auto mt-4 font-serif italic text-ink-soft">
-                Type your name. Shankar only opened this door for you. Srishti never sees this page.
+                Type your name. Shankar only opened this door for you. Twinkle never sees this page.
               </p>
 
               <form onSubmit={onSubmitName} className="mx-auto mt-6 max-w-md space-y-4 text-left">
@@ -150,7 +150,7 @@ export default function HomePage() {
                     <strong>Shankar</strong>.
                   </p>
                   <p className="font-serif text-xs text-ink-faint">
-                    Srishti’s gift opens separately at{' '}
+                    Twinkle’s gift opens separately at{' '}
                     <Link className="ink-link text-blush" to="/">
                       /
                     </Link>

@@ -16,7 +16,7 @@ export function whatsAppInvite(person, origin) {
     .trim()
     .split(/\s+/)[0]
   const hello = first ? `Hey ${first}.` : 'Hey.'
-  const text = `${hello} I made a few pages for Srishti, before she leaves. If you have a little while, would you write something about her? ${url}`
+  const text = `${hello} I made a few pages for Twinkle, before she leaves. If you have a little while, would you write something about her? ${url}`
   return { url, text, href: `https://wa.me/?text=${encodeURIComponent(text)}` }
 }
 

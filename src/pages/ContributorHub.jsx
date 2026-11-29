@@ -31,7 +31,7 @@ export default function ContributorHub({ viewer, people, onRefresh, onSignOut })
       </div>
       <div className="hub-frame relative z-10 mx-auto flex min-h-[100dvh] max-w-3xl flex-col py-8 safe-pad">
       <header className="hub-head shrink-0 text-center">
-        <p className="font-hand text-[1.15rem] text-rose/70">for Srishti</p>
+        <p className="font-hand text-[1.15rem] text-rose/70">for Twinkle</p>
         <h1 className="font-hand text-ink">{viewer.name}</h1>
         <p className="hub-intro mx-auto font-serif italic text-ink-soft">
           Tell her something true. Your face for her wall, and a photo of you with her, then a few

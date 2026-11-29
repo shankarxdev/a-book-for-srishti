@@ -1,15 +1,86 @@
 import { isDemo, supabase } from './supabase'
 import { loadDemo, newToken, saveDemo } from './demo'
 
-function joinRows(contributors, entries) {
+/** Most extra photos of her one submit will upload. The form does not ask for a fixed count. */
+export const HER_PHOTOS_MAX = 12
+
+function herPhotoRecords(value) {
+  if (!Array.isArray(value)) return []
+  return value
+    .map((photo, index) => {
+      if (typeof photo === 'string') return { storage_path: photo, sort_order: index }
+      if (!photo?.storage_path) return null
+      return {
+        id: photo.id || null,
+        entry_id: photo.entry_id || null,
+        contributor_id: photo.contributor_id || null,
+        storage_path: photo.storage_path,
+        sort_order: Number.isFinite(photo.sort_order) ? photo.sort_order : index,
+      }
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.sort_order - b.sort_order || String(a.id || '').localeCompare(String(b.id || '')))
+}
+
+function groupHerPhotos(rows) {
+  const byEntry = new Map()
+  const byContributor = new Map()
+  for (const row of herPhotoRecords(rows)) {
+    if (row.entry_id) {
+      const list = byEntry.get(row.entry_id) || []
+      list.push(row)
+      byEntry.set(row.entry_id, list)
+    }
+    if (row.contributor_id) {
+      const list = byContributor.get(row.contributor_id) || []
+      list.push(row)
+      byContributor.set(row.contributor_id, list)
+    }
+  }
+  return { byEntry, byContributor }
+}
+
+function herPhotosForEntry(entry, grouped) {
+  const embedded = herPhotoRecords(entry?.her_photos)
+  if (embedded.length) return embedded
+  if (!entry) return []
+  const fromEntry = entry.id ? grouped.byEntry.get(entry.id) : null
+  if (fromEntry?.length) return fromEntry
+  return grouped.byContributor.get(entry.contributor_id) || []
+}
+
+function joinRows(contributors, entries, herPhotos = []) {
   const byContributor = Object.fromEntries((entries || []).map((e) => [e.contributor_id, e]))
+  const grouped = groupHerPhotos(herPhotos)
   return (contributors || [])
     .slice()
     .sort((a, b) => a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at))
-    .map((c) => ({
-      ...c,
-      entry: byContributor[c.id] || null,
-    }))
+    .map((c) => {
+      const entry = byContributor[c.id] || null
+      if (!entry) return { ...c, entry: null }
+      return { ...c, entry: { ...entry, her_photos: herPhotosForEntry(entry, grouped) } }
+    })
+}
+
+function isMissingEntryPhotos(error) {
+  if (!error) return false
+  const message = String(error.message || '').toLowerCase()
+  const code = String(error.code || '')
+  if (code === '42P01' || code === 'PGRST205') return true
+  if (!message.includes('entry_photos')) return false
+  return message.includes('does not exist') || message.includes('schema cache') || message.includes('could not find')
+}
+
+async function listHerPhotos() {
+  const { data, error } = await supabase
+    .from('entry_photos')
+    .select('id, entry_id, contributor_id, storage_path, sort_order')
+    .order('sort_order', { ascending: true })
+  if (error) {
+    if (isMissingEntryPhotos(error)) return []
+    throw error
+  }
+  return data || []
 }
 
 export async function listBook() {
@@ -24,7 +95,8 @@ export async function listBook() {
   ])
   if (cErr) throw cErr
   if (eErr) throw eErr
-  return joinRows(contributors, entries)
+  const photos = await listHerPhotos()
+  return joinRows(contributors, entries, photos)
 }
 
 export async function getByToken(token) {
@@ -298,9 +370,18 @@ export function pagePhotoPath(entry) {
   return entry.with_photo_path || entry.photo_path || null
 }
 
+/**
+ * Further photos of her, in the order they were saved.
+ * The first photo with her stays on with_photo_path and is not repeated here.
+ */
+export function herPhotoPaths(entry) {
+  return herPhotoRecords(entry?.her_photos).map((photo) => photo.storage_path)
+}
+
 async function storedPhotoPath(contributorId, file, kind = 'photo') {
   if (isDemo) return fileToDataUrl(file)
-  const ext = (file.name.split('.').pop() || 'jpg').toLowerCase()
+  const rawExt = (file.name.split('.').pop() || 'jpg').toLowerCase()
+  const ext = /^[a-z0-9]{1,5}$/.test(rawExt) ? rawExt : 'jpg'
   const path = `${contributorId}/${kind}-${Date.now()}.${ext}`
   const { error } = await supabase.storage.from('memory-photos').upload(path, file, {
     upsert: true,
@@ -311,6 +392,7 @@ async function storedPhotoPath(contributorId, file, kind = 'photo') {
 }
 
 const ANSWER_MIGRATION = 'supabase/split_entry_answers.sql'
+const PHOTO_MIGRATION = 'supabase/entry_photos.sql'
 
 function columnMissing(error) {
   if (!error) return null
@@ -348,6 +430,77 @@ function explainSaveError(error) {
   return error
 }
 
+function explainPhotoSaveError(error) {
+  if (isMissingEntryPhotos(error)) {
+    return new Error(
+      `Could not save the extra photos of her. The database is missing the entry_photos table. Open the Supabase SQL editor, run ${PHOTO_MIGRATION}, then save again.`,
+    )
+  }
+  return error
+}
+
+/** Uploads any new files and keeps already-stored paths, capped so one submit stays small. */
+async function buildHerPhotoRows(contributorId, items, entryId) {
+  const rows = []
+  for (const item of items || []) {
+    if (rows.length >= HER_PHOTOS_MAX) break
+    const storage_path = item?.file
+      ? await storedPhotoPath(contributorId, item.file, `her-${rows.length}`)
+      : item?.path || null
+    if (!storage_path) continue
+    rows.push({
+      id: item?.id || null,
+      entry_id: entryId || null,
+      contributor_id: contributorId,
+      storage_path,
+      sort_order: rows.length,
+    })
+  }
+  return rows
+}
+
+async function replaceHerPhotos(entryId, contributorId, items, protectedPaths) {
+  const { data: existing, error: readError } = await supabase
+    .from('entry_photos')
+    .select('id, storage_path')
+    .eq('entry_id', entryId)
+  if (readError) throw explainPhotoSaveError(readError)
+
+  const rows = await buildHerPhotoRows(contributorId, items, entryId)
+
+  let saved = []
+  if (rows.length) {
+    const { data, error } = await supabase
+      .from('entry_photos')
+      .insert(
+        rows.map((row) => ({
+          entry_id: entryId,
+          contributor_id: contributorId,
+          storage_path: row.storage_path,
+          sort_order: row.sort_order,
+        })),
+      )
+      .select('id, entry_id, contributor_id, storage_path, sort_order')
+    if (error) throw explainPhotoSaveError(error)
+    saved = data || []
+  }
+
+  const oldIds = (existing || []).map((row) => row.id).filter(Boolean)
+  if (oldIds.length) {
+    const { error } = await supabase.from('entry_photos').delete().in('id', oldIds)
+    if (error) throw explainPhotoSaveError(error)
+  }
+
+  const keep = new Set(rows.map((row) => storageObjectPath(row.storage_path)).filter(Boolean))
+  const removed = []
+  for (const row of existing || []) {
+    const path = storageObjectPath(row.storage_path)
+    if (path && !keep.has(path) && !protectedPaths.has(path)) removed.push(path)
+  }
+  await removeMemoryPhotos(removed)
+  return saved
+}
+
 export async function upsertEntry(contributorId, input = {}) {
   let photo_path = input.existingPhotoPath || null
   let with_photo_path = input.existingWithPhotoPath || null
@@ -380,20 +533,32 @@ export async function upsertEntry(contributorId, input = {}) {
     updated_at: new Date().toISOString(),
   }
 
+  const protectedPaths = new Set(
+    [storageObjectPath(photo_path), storageObjectPath(with_photo_path)].filter(Boolean),
+  )
+
   if (isDemo) {
     const data = loadDemo()
     const existing = data.entries.find((e) => e.contributor_id === contributorId)
-    if (existing) {
-      Object.assign(existing, payload)
-    } else {
-      data.entries.push({
-        id: `e-${Date.now()}`,
-        created_at: new Date().toISOString(),
-        ...payload,
-      })
+    const entryId = existing?.id || `e-${Date.now()}`
+    const row = {
+      id: entryId,
+      created_at: existing?.created_at || new Date().toISOString(),
+      ...payload,
     }
+    if (Array.isArray(input.herPhotos)) {
+      const photos = await buildHerPhotoRows(contributorId, input.herPhotos, entryId)
+      row.her_photos = photos.map((photo, index) => ({
+        ...photo,
+        id: photo.id || `hp-${entryId}-${index}`,
+      }))
+    } else if (existing?.her_photos) {
+      row.her_photos = existing.her_photos
+    }
+    if (existing) Object.assign(existing, row)
+    else data.entries.push(row)
     saveDemo(data)
-    return payload
+    return row
   }
 
   const { data, error } = await supabase
@@ -402,7 +567,12 @@ export async function upsertEntry(contributorId, input = {}) {
     .select()
     .single()
   if (error) throw explainSaveError(error)
-  return data
+  if (!Array.isArray(input.herPhotos)) return data
+  if (!data?.id) {
+    throw new Error('Could not save the extra photos of her. The page did not come back with an id.')
+  }
+  const her_photos = await replaceHerPhotos(data.id, contributorId, input.herPhotos, protectedPaths)
+  return { ...data, her_photos }
 }
 
 export async function createContributor({ name, role = 'contributor' }) {
@@ -479,6 +649,17 @@ async function pathsInFolder(folder) {
   return (data || []).flatMap((file) => (file?.name && file.id ? [`${folder}/${file.name}`] : []))
 }
 
+async function herStoragePaths(contributorId) {
+  let query = supabase.from('entry_photos').select('storage_path')
+  if (contributorId) query = query.eq('contributor_id', contributorId)
+  const { data, error } = await query
+  if (error) {
+    if (isMissingEntryPhotos(error)) return []
+    throw error
+  }
+  return (data || []).map((row) => storageObjectPath(row.storage_path))
+}
+
 async function removeMemoryPhotos(paths) {
   const unique = [...new Set(paths.filter(Boolean))]
   if (!unique.length) return
@@ -502,6 +683,7 @@ export async function deleteContributor(id) {
   const paths = [
     storageObjectPath(entry?.photo_path),
     storageObjectPath(entry?.with_photo_path),
+    ...(await herStoragePaths(id)),
     ...(await pathsInFolder(String(id))),
   ]
   await removeMemoryPhotos(paths)
@@ -521,7 +703,7 @@ export async function clearAllDetails() {
   const { data: contributors, error: listError } = await supabase.from('contributors').select('id')
   if (listError) throw listError
 
-  const paths = []
+  const paths = [...(await herStoragePaths())]
   for (const entry of entries) {
     paths.push(storageObjectPath(entry.photo_path), storageObjectPath(entry.with_photo_path))
   }
