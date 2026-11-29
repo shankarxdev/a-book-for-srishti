@@ -106,9 +106,3 @@ export function saveDemo(data) {
 export function newToken() {
   return crypto.randomUUID().replace(/-/g, '').slice(0, 16)
 }
-
-/** Force-reset demo data (useful while designing) */
-export function resetDemo() {
-  localStorage.removeItem(KEY)
-  return seed()
-}

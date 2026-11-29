@@ -9,7 +9,6 @@ import {
   rememberViewer,
 } from '../lib/store'
 import { isDemo } from '../lib/supabase'
-import { resetDemo } from '../lib/demo'
 import Atmosphere from '../components/Atmosphere'
 import ContributorHub from './ContributorHub'
 

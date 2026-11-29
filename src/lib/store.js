@@ -298,11 +298,6 @@ export function pagePhotoPath(entry) {
   return entry.with_photo_path || entry.photo_path || null
 }
 
-/** Face photo. Kept so older call sites still show the wall portrait. */
-export function entryPhotoPath(entry) {
-  return facePhotoPath(entry)
-}
-
 async function storedPhotoPath(contributorId, file, kind = 'photo') {
   if (isDemo) return fileToDataUrl(file)
   const ext = (file.name.split('.').pop() || 'jpg').toLowerCase()
@@ -548,25 +543,6 @@ export async function clearAllDetails() {
   if (peopleError) throw peopleError
 }
 
-export async function updateSortOrder(items) {
-  if (isDemo) {
-    const data = loadDemo()
-    for (const item of items) {
-      const row = data.contributors.find((c) => c.id === item.id)
-      if (row) row.sort_order = item.sort_order
-    }
-    saveDemo(data)
-    return
-  }
-  const results = await Promise.all(
-    items.map((item) =>
-      supabase.from('contributors').update({ sort_order: item.sort_order }).eq('id', item.id),
-    ),
-  )
-  const failed = results.find((result) => result.error)
-  if (failed?.error) throw failed.error
-}
-
 function fileToDataUrl(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
@@ -574,15 +550,4 @@ function fileToDataUrl(file) {
     reader.onerror = reject
     reader.readAsDataURL(file)
   })
-}
-
-export function canEdit(person, viewer) {
-  if (!viewer || !person) return false
-  if (viewer.role === 'admin') return true
-  if (viewer.role === 'srishti') return false
-  return viewer.id === person.id
-}
-
-export function isReadOnlyViewer(viewer) {
-  return !viewer || viewer.role === 'srishti'
 }

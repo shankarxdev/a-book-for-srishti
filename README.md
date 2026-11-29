@@ -1,47 +1,39 @@
 # a-book-for-srishti
 
-A soft, handwritten memory notebook for Srishti. Family and friends each get a **personal magic link**: they can write/edit **only their page** (photo + memory), and read everyone else’s pages in a gentle page-curl book. Srishti’s link is **read-only**. Shankar has admin.
+A soft, handwritten memory notebook for Srishti. Family and friends each write their own page. Srishti opens the finished book. Shankar keeps the invite list.
 
 ## Stack
 
 - Vite + React
 - Tailwind CSS v4
-- Supabase (Postgres + Storage) — optional; runs in **demo mode** with localStorage if env vars are missing
-- [react-pageflip](https://www.npmjs.com/package/react-pageflip) / StPageFlip for soft page turns
+- Supabase (Postgres + Storage). Without env vars the app runs in demo mode and keeps the book in localStorage.
 
 ## Experiences
 
 | Who | URL | What they get |
 | --- | --- | --- |
-| **Srishti** | `/for-you` | Direct gift notebook — no name typing |
-| **Family & friends** | `/` | Name gate → guided questions + browse others |
-| **Shankar (host)** | `/admin` | Invite list, links, previews |
+| **Srishti** | `/` | The gift notebook. `/for-you` redirects here. |
+| **Family & friends** | `/write` | Name gate, then their page. A personal link is `/p/:token`. |
+| **Shankar (host)** | `/admin` | Invite list and links |
 
 ## Local demo (no Supabase)
 
 ```bash
-cd ~/Downloads/for-srishti
 npm install
 npm run dev
 ```
 
-- Open `/for-you` for Srishti’s gift  
-- Open `/` and type `Dishani` / `Srijani` / `Shankar` for contributors  
-- `/admin` — password default `srishti`
+- Open `/` for Srishti’s gift
+- Open `/write` and type a name from the demo roster
+- `/admin` uses the password in `.env.local`, or `srishti` when that value is unset
 
 ## Production (Supabase)
 
-1. Create a Supabase project  
-2. Run [`supabase/setup.sql`](supabase/setup.sql) in the SQL editor  
-3. Copy `.env.example` → `.env.local` and fill:
-
-```
-VITE_SUPABASE_URL=...
-VITE_SUPABASE_ANON_KEY=...
-VITE_ADMIN_PASSWORD=...
-```
-
-4. `npm run build` and deploy (Vercel works well)
+1. Create a Supabase project
+2. Run [`supabase/setup.sql`](supabase/setup.sql) in the SQL editor
+3. If letters were saved before each answer had its own column, run [`supabase/split_entry_answers.sql`](supabase/split_entry_answers.sql)
+4. Copy `.env.example` to `.env.local` and fill in the project values
+5. `npm run build` and deploy. `vercel.json` sends every path to the app.
 
 ## Product rules
 
@@ -51,4 +43,4 @@ VITE_ADMIN_PASSWORD=...
 | Srishti | No | Yes | No |
 | Admin (Shankar) | Yes | Yes | Yes |
 
-No account login — the secret is the personal link.
+No account login. The personal link is the secret.
