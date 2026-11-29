@@ -5,7 +5,7 @@ import { listBook } from '../lib/store'
 
 /**
  * Srishti's private gift — no name gate.
- * Share: /  (/for-you still redirects here.)
+ * Share: /
  */
 export default function SrishtiDirectPage() {
   const [people, setPeople] = useState([])

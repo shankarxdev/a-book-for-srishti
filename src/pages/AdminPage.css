@@ -368,6 +368,51 @@
   line-height: 1.35;
 }
 
+.admin-password {
+  position: relative;
+}
+
+.admin-password .field {
+  padding-right: 2.15rem;
+}
+
+.admin-eye {
+  position: absolute;
+  top: 50%;
+  right: 0.28rem;
+  display: inline-flex;
+  width: 1.45rem;
+  height: 1.45rem;
+  margin: 0;
+  padding: 0;
+  align-items: center;
+  justify-content: center;
+  transform: translateY(-50%);
+  border: 1px solid rgb(232 58 79 / 0.28);
+  border-radius: 999px;
+  background: #fffdfb;
+  color: var(--color-rose);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.9) inset;
+  cursor: pointer;
+  line-height: 0;
+}
+
+.admin-eye svg {
+  width: 0.72rem;
+  height: 0.72rem;
+}
+
+.admin-eye:hover {
+  border-color: rgb(232 58 79 / 0.45);
+  background: #fff5f6;
+  color: var(--color-love);
+}
+
+.admin-eye:focus-visible {
+  outline: 2px solid rgb(232 58 79 / 0.45);
+  outline-offset: 1px;
+}
+
 .admin-desk .field.font-hand {
   padding: 0.22em 0.7rem 0.16em;
   font-size: 1.25rem;

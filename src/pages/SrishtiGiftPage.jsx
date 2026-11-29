@@ -307,7 +307,7 @@ export default function SrishtiGiftPage({ people }) {
                           {photo ? (
                             <img src={photo} alt="" className="h-full w-full object-cover" />
                           ) : (
-                            <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-rose/20 to-[#fff1e4] font-hand text-3xl text-rose">
+                            <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-rose/20 to-paper-2 font-hand text-3xl text-rose">
                               {w.name.slice(0, 1)}
                             </div>
                           )}
@@ -466,7 +466,6 @@ export default function SrishtiGiftPage({ people }) {
           >
             <div className={`gift-book-head shrink-0 text-center${reduceMotion ? '' : ' is-rising'}`}>
               <p className="font-hand text-[1.15rem] tracking-wide text-love/70">your book</p>
-              <p className="gift-book-title font-hand text-ink-soft">From all of us</p>
             </div>
             <div className={`gift-book-slot flex w-full items-center justify-center${reduceMotion ? '' : ' is-rising'}`}>
               <GiftBook key="gift-book" people={people} onReachEnd={() => setAct('epilogue')} />

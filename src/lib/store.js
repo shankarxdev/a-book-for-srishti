@@ -1,9 +1,6 @@
 import { isDemo, supabase } from './supabase'
 import { loadDemo, newToken, saveDemo } from './demo'
 
-/** Most extra photos of her one submit will upload. The form does not ask for a fixed count. */
-export const HER_PHOTOS_MAX = 12
-
 function herPhotoRecords(value) {
   if (!Array.isArray(value)) return []
   return value
@@ -71,11 +68,36 @@ function isMissingEntryPhotos(error) {
   return message.includes('does not exist') || message.includes('schema cache') || message.includes('could not find')
 }
 
+/** Reads every row. The API returns pages, and a writer may add as many photos as they want. */
+async function eachRange(load) {
+  const size = 1000
+  const rows = []
+  const seen = new Set()
+  for (let from = 0; ; from += size) {
+    const { data, error } = await load(from, from + size - 1)
+    if (error) return { error, data: null }
+    const chunk = data || []
+    let fresh = 0
+    for (const row of chunk) {
+      const key = row?.id || `${row?.storage_path || ''}:${rows.length}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      rows.push(row)
+      fresh += 1
+    }
+    if (!chunk.length || chunk.length < size || !fresh) return { error: null, data: rows }
+  }
+}
+
 async function listHerPhotos() {
-  const { data, error } = await supabase
-    .from('entry_photos')
-    .select('id, entry_id, contributor_id, storage_path, sort_order')
-    .order('sort_order', { ascending: true })
+  const { data, error } = await eachRange((from, to) =>
+    supabase
+      .from('entry_photos')
+      .select('id, entry_id, contributor_id, storage_path, sort_order')
+      .order('sort_order', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, to),
+  )
   if (error) {
     if (isMissingEntryPhotos(error)) return []
     throw error
@@ -439,11 +461,13 @@ function explainPhotoSaveError(error) {
   return error
 }
 
-/** Uploads any new files and keeps already-stored paths, capped so one submit stays small. */
+/**
+ * Uploads every new file and keeps already-stored paths, in the order they were given.
+ * These rows are the only place extra photos of her are saved.
+ */
 async function buildHerPhotoRows(contributorId, items, entryId) {
   const rows = []
   for (const item of items || []) {
-    if (rows.length >= HER_PHOTOS_MAX) break
     const storage_path = item?.file
       ? await storedPhotoPath(contributorId, item.file, `her-${rows.length}`)
       : item?.path || null
@@ -459,21 +483,50 @@ async function buildHerPhotoRows(contributorId, items, entryId) {
   return rows
 }
 
+function sortHerPhotoRows(rows) {
+  return rows.slice().sort((a, b) => a.sort_order - b.sort_order || String(a.id || '').localeCompare(String(b.id || '')))
+}
+
+async function forEachChunk(items, size, run) {
+  for (let index = 0; index < items.length; index += size) {
+    await run(items.slice(index, index + size))
+  }
+}
+
+async function readHerPhotoIds(column, value) {
+  if (!value) return []
+  const { data, error } = await eachRange((from, to) =>
+    supabase
+      .from('entry_photos')
+      .select('id, storage_path')
+      .eq(column, value)
+      .order('id', { ascending: true })
+      .range(from, to),
+  )
+  if (error) throw explainPhotoSaveError(error)
+  return data || []
+}
+
 async function replaceHerPhotos(entryId, contributorId, items, protectedPaths) {
-  const { data: existing, error: readError } = await supabase
-    .from('entry_photos')
-    .select('id, storage_path')
-    .eq('entry_id', entryId)
-  if (readError) throw explainPhotoSaveError(readError)
+  const [byEntry, byPerson] = await Promise.all([
+    readHerPhotoIds('entry_id', entryId),
+    readHerPhotoIds('contributor_id', contributorId),
+  ])
+  const existing = []
+  const seen = new Set()
+  for (const row of [...byEntry, ...byPerson]) {
+    if (!row?.id || seen.has(row.id)) continue
+    seen.add(row.id)
+    existing.push(row)
+  }
 
   const rows = await buildHerPhotoRows(contributorId, items, entryId)
-
-  let saved = []
-  if (rows.length) {
+  const saved = []
+  await forEachChunk(rows, 100, async (slice) => {
     const { data, error } = await supabase
       .from('entry_photos')
       .insert(
-        rows.map((row) => ({
+        slice.map((row) => ({
           entry_id: entryId,
           contributor_id: contributorId,
           storage_path: row.storage_path,
@@ -482,23 +535,23 @@ async function replaceHerPhotos(entryId, contributorId, items, protectedPaths) {
       )
       .select('id, entry_id, contributor_id, storage_path, sort_order')
     if (error) throw explainPhotoSaveError(error)
-    saved = data || []
-  }
+    saved.push(...(data || []))
+  })
 
-  const oldIds = (existing || []).map((row) => row.id).filter(Boolean)
-  if (oldIds.length) {
-    const { error } = await supabase.from('entry_photos').delete().in('id', oldIds)
+  const oldIds = existing.map((row) => row.id).filter(Boolean)
+  await forEachChunk(oldIds, 100, async (ids) => {
+    const { error } = await supabase.from('entry_photos').delete().in('id', ids)
     if (error) throw explainPhotoSaveError(error)
-  }
+  })
 
   const keep = new Set(rows.map((row) => storageObjectPath(row.storage_path)).filter(Boolean))
   const removed = []
-  for (const row of existing || []) {
+  for (const row of existing) {
     const path = storageObjectPath(row.storage_path)
     if (path && !keep.has(path) && !protectedPaths.has(path)) removed.push(path)
   }
   await removeMemoryPhotos(removed)
-  return saved
+  return sortHerPhotoRows(saved)
 }
 
 export async function upsertEntry(contributorId, input = {}) {
@@ -548,10 +601,12 @@ export async function upsertEntry(contributorId, input = {}) {
     }
     if (Array.isArray(input.herPhotos)) {
       const photos = await buildHerPhotoRows(contributorId, input.herPhotos, entryId)
-      row.her_photos = photos.map((photo, index) => ({
-        ...photo,
-        id: photo.id || `hp-${entryId}-${index}`,
-      }))
+      row.her_photos = sortHerPhotoRows(
+        photos.map((photo, index) => ({
+          ...photo,
+          id: photo.id || `hp-${entryId}-${index}`,
+        })),
+      )
     } else if (existing?.her_photos) {
       row.her_photos = existing.her_photos
     }
@@ -643,16 +698,42 @@ async function entryPhotoRows() {
   return faceOnly.data || []
 }
 
+async function listStorageItems(folder) {
+  const items = []
+  const seen = new Set()
+  const size = 1000
+  for (let offset = 0; ; offset += size) {
+    const { data, error } = await supabase.storage.from('memory-photos').list(folder, {
+      limit: size,
+      offset,
+      sortBy: { column: 'name', order: 'asc' },
+    })
+    if (error) throw error
+    const chunk = data || []
+    let fresh = 0
+    for (const item of chunk) {
+      const key = item?.id || item?.name
+      if (!key || seen.has(key)) continue
+      seen.add(key)
+      items.push(item)
+      fresh += 1
+    }
+    if (!chunk.length || chunk.length < size || !fresh) break
+  }
+  return items
+}
+
 async function pathsInFolder(folder) {
-  const { data, error } = await supabase.storage.from('memory-photos').list(folder, { limit: 1000 })
-  if (error) throw error
-  return (data || []).flatMap((file) => (file?.name && file.id ? [`${folder}/${file.name}`] : []))
+  const items = await listStorageItems(folder)
+  return items.flatMap((file) => (file?.name && file.id ? [`${folder}/${file.name}`] : []))
 }
 
 async function herStoragePaths(contributorId) {
-  let query = supabase.from('entry_photos').select('storage_path')
-  if (contributorId) query = query.eq('contributor_id', contributorId)
-  const { data, error } = await query
+  const { data, error } = await eachRange((from, to) => {
+    let query = supabase.from('entry_photos').select('id, storage_path').order('id', { ascending: true })
+    if (contributorId) query = query.eq('contributor_id', contributorId)
+    return query.range(from, to)
+  })
   if (error) {
     if (isMissingEntryPhotos(error)) return []
     throw error
@@ -662,9 +743,10 @@ async function herStoragePaths(contributorId) {
 
 async function removeMemoryPhotos(paths) {
   const unique = [...new Set(paths.filter(Boolean))]
-  if (!unique.length) return
-  const { error } = await supabase.storage.from('memory-photos').remove(unique)
-  if (error) throw error
+  await forEachChunk(unique, 100, async (slice) => {
+    const { error } = await supabase.storage.from('memory-photos').remove(slice)
+    if (error) throw error
+  })
 }
 
 /**
@@ -707,9 +789,8 @@ export async function clearAllDetails() {
   for (const entry of entries) {
     paths.push(storageObjectPath(entry.photo_path), storageObjectPath(entry.with_photo_path))
   }
-  const { data: root, error: rootError } = await supabase.storage.from('memory-photos').list('', { limit: 1000 })
-  if (rootError) throw rootError
-  for (const item of root || []) {
+  const root = await listStorageItems('')
+  for (const item of root) {
     if (!item?.name) continue
     if (item.id) paths.push(item.name)
     else paths.push(...(await pathsInFolder(item.name)))

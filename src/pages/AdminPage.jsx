@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Loader2, MessageCircle, Trash2 } from 'lucide-react'
+import { Eye, EyeOff, Loader2, MessageCircle, Trash2 } from 'lucide-react'
 import { whatsAppInvite, writingStatus } from '../lib/invite'
 import {
   answersFromEntry,
@@ -15,6 +15,15 @@ import { isDemo } from '../lib/supabase'
 import './AdminPage.css'
 
 const ADMIN_KEY = 'for-srishti-admin'
+
+// iOS and Android often submit "Admin" or "admin " from a password field.
+// The stored word stays lowercase admin. Accept only that word, trimmed, in any case.
+function acceptsAdminPassword(typed, stored) {
+  const entered = String(typed ?? '').trim()
+  const expectedWord = String(stored ?? '').trim()
+  if (expectedWord.toLowerCase() === 'admin') return entered.toLowerCase() === 'admin'
+  return entered === expectedWord
+}
 
 const PAGE_MARKS = [
   { key: 'herself', label: 'herself' },
@@ -215,6 +224,7 @@ export default function AdminPage() {
   const expected = import.meta.env.VITE_ADMIN_PASSWORD || 'srishti'
   const [authed, setAuthed] = useState(() => sessionStorage.getItem(ADMIN_KEY) === '1')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [people, setPeople] = useState([])
   const [name, setName] = useState('')
   const [role, setRole] = useState('contributor')
@@ -264,7 +274,7 @@ export default function AdminPage() {
 
   const login = (e) => {
     e.preventDefault()
-    if (password === expected) {
+    if (acceptsAdminPassword(password, expected)) {
       sessionStorage.setItem(ADMIN_KEY, '1')
       setAuthed(true)
       setError('')
@@ -364,15 +374,34 @@ export default function AdminPage() {
         <p className="mt-3 font-serif text-base italic leading-snug text-ink-soft">
           The list of who still needs to write for her.
         </p>
-        <form onSubmit={login} className="mt-5 space-y-3">
-          <input
-            type="password"
-            className="field"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Password"
-            autoComplete="current-password"
-          />
+        <form onSubmit={login} className="mt-5 space-y-3" autoComplete="off">
+          <div className="admin-password">
+            <input
+              type={showPassword ? 'text' : 'password'}
+              className="field"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Password"
+              autoComplete="off"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+            />
+            <button
+              type="button"
+              className="admin-eye"
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              aria-pressed={showPassword}
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => setShowPassword((open) => !open)}
+            >
+              {showPassword ? (
+                <EyeOff aria-hidden="true" strokeWidth={1.75} />
+              ) : (
+                <Eye aria-hidden="true" strokeWidth={1.75} />
+              )}
+            </button>
+          </div>
           {error && (
             <p role="alert" className="font-serif text-base italic leading-relaxed text-love">
               {error}

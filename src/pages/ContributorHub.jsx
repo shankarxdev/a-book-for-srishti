@@ -34,8 +34,9 @@ export default function ContributorHub({ viewer, people, onRefresh, onSignOut })
         <p className="font-hand text-[1.15rem] text-rose/70">for Twinkle</p>
         <h1 className="font-hand text-ink">{viewer.name}</h1>
         <p className="hub-intro mx-auto font-serif italic text-ink-soft">
-          Tell her something true. Your face for her wall, and a photo of you with her, then a few
-          things about her. After that you can read the others. She never sees this side.
+          Tell her something true. Your face for her wall, a photo of you with her, and as many
+          photos of her as you want. Then a few things about her. After that you can read the others.
+          She never sees this side.
         </p>
         {onSignOut && (
           <button type="button" onClick={onSignOut} className="ink-link mt-2 font-sans text-[13px] text-ink-faint">

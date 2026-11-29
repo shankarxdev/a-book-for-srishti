@@ -1,14 +1,19 @@
 import { useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Camera, Loader2, X } from 'lucide-react'
-import { HER_PHOTOS_MAX, LETTER_BODY_MAX, answersFromEntry, composeLetterBody, photoUrl, upsertEntry } from '../lib/store'
+import { LETTER_BODY_MAX, answersFromEntry, composeLetterBody, photoUrl, upsertEntry } from '../lib/store'
 
 const ease = [0.22, 1, 0.36, 1]
 const NOTE_MIN = 100
 const PHOTO_BYTES = 6 * 1024 * 1024
 
 function herItemsFromEntry(entry) {
-  const list = Array.isArray(entry?.her_photos) ? entry.her_photos : []
+  const list = Array.isArray(entry?.her_photos) ? [...entry.her_photos] : []
+  list.sort((a, b) => {
+    const aOrder = typeof a === 'object' && Number.isFinite(a?.sort_order) ? a.sort_order : 0
+    const bOrder = typeof b === 'object' && Number.isFinite(b?.sort_order) ? b.sort_order : 0
+    return aOrder - bOrder
+  })
   return list
     .map((photo, index) => {
       const path = typeof photo === 'string' ? photo : photo?.storage_path
@@ -132,28 +137,20 @@ export default function EntryForm({ person, onSaved }) {
     const files = Array.from(e.target.files || [])
     e.target.value = ''
     if (!files.length) return
-    if (files.some((file) => !file.type.startsWith('image/'))) {
-      setError('Please choose photo images.')
+    const images = files.filter((file) => file.type.startsWith('image/') && file.size <= PHOTO_BYTES)
+    if (!images.length) {
+      const tooBig = files.some((file) => file.type.startsWith('image/') && file.size > PHOTO_BYTES)
+      setError(tooBig ? 'Please use photos under 6MB each.' : 'Please choose photo images.')
       return
     }
-    if (files.some((file) => file.size > PHOTO_BYTES)) {
-      setError('Please use photos under 6MB each.')
-      return
-    }
-    const room = HER_PHOTOS_MAX - herPhotos.length
-    if (room <= 0) {
-      setError('Twelve photos is as many as one save can hold.')
-      return
-    }
-    const accepted = files.slice(0, room)
-    if (accepted.length < files.length) {
-      setError('Twelve photos is as many as one save can hold. The rest were left out.')
+    if (images.length < files.length) {
+      setError('Some files were left out. Each one needs to be a photo under 6MB.')
     } else {
       setError('')
     }
     setHerPhotos((prev) => [
       ...prev,
-      ...accepted.slice(0, HER_PHOTOS_MAX - prev.length).map((file) => ({
+      ...images.map((file) => ({
         key: globalThis.crypto?.randomUUID?.() || `her-${Date.now()}-${Math.random().toString(16).slice(2)}`,
         id: null,
         file,
@@ -179,10 +176,6 @@ export default function EntryForm({ person, onSaved }) {
     }
     if (current.id === 'with' && !withPreview) {
       setError('Add a memorable photo of you with Twinkle.')
-      return false
-    }
-    if (current.id === 'hers' && herPhotos.length > HER_PHOTOS_MAX) {
-      setError('Twelve photos is as many as one save can hold.')
       return false
     }
     if (current.id === 'relation' && relationNote.trim().length < 2) {
@@ -230,7 +223,7 @@ export default function EntryForm({ person, onSaved }) {
         setSaving(false)
         return
       }
-      await upsertEntry(person.id, {
+      const saved = await upsertEntry(person.id, {
         relation_to_her: relationNote,
         when_she_is_herself: herself,
         a_day_with_her: memory,
@@ -246,6 +239,12 @@ export default function EntryForm({ person, onSaved }) {
           path: photo.path,
           id: photo.id || null,
         })),
+      })
+      setHerPhotos((prev) => {
+        for (const photo of prev) {
+          if (photo.preview?.startsWith('blob:')) URL.revokeObjectURL(photo.preview)
+        }
+        return herItemsFromEntry(saved)
       })
       onSaved?.()
     } catch (err) {
@@ -274,13 +273,18 @@ export default function EntryForm({ person, onSaved }) {
         </div>
       </div>
 
-      <AnimatePresence mode="wait">
+      <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={current.id}
-          initial={{ opacity: 0, x: 12 }}
+          initial={{ opacity: 0, x: 8 }}
           animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: -10 }}
-          transition={{ type: 'tween', duration: 0.68, ease }}
+          exit={{ opacity: 0, x: -6 }}
+          transition={{
+            type: 'tween',
+            duration: 0.18,
+            ease,
+            exit: { duration: 0.1, ease },
+          }}
           className="space-y-3"
         >
           <h2 className="font-hand text-ink">{current.title}</h2>
@@ -297,7 +301,7 @@ export default function EntryForm({ person, onSaved }) {
                   <img
                     src={current.id === 'with' ? withPreview : facePreview}
                     alt=""
-                    className={`h-full w-full ${current.id === 'with' ? 'object-contain' : 'object-cover'}`}
+                    className="h-full w-full object-contain"
                   />
                 ) : (
                   <div className="flex h-full w-full items-center justify-center text-ink-faint">
@@ -321,12 +325,12 @@ export default function EntryForm({ person, onSaved }) {
           {current.id === 'hers' && (
             <div className="flex flex-col items-center gap-4 pt-2">
               {herPhotos.length > 0 ? (
-                <ul className="flex w-full gap-2 overflow-x-auto pb-1">
+                <ul className="flex w-full flex-wrap justify-center gap-2 pb-1">
                   {herPhotos.map((photo, index) => (
-                    <li key={photo.key} className="relative h-24 w-20 shrink-0">
-                      <div className="h-full w-full overflow-hidden rounded-md bg-paper-2 shadow-[0_12px_30px_rgb(42_35_28/0.12)] ring-2 ring-white">
+                    <li key={photo.key} className="entry-her-photo relative shrink-0">
+                      <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-md bg-paper-2 shadow-[0_12px_30px_rgb(42_35_28/0.12)] ring-2 ring-white">
                         {photo.preview ? (
-                          <img src={photo.preview} alt="" className="h-full w-full object-cover" />
+                          <img src={photo.preview} alt="" className="h-full w-full object-contain" />
                         ) : (
                           <div className="flex h-full w-full items-center justify-center text-ink-faint">
                             <Camera className="h-5 w-5" strokeWidth={1.5} />

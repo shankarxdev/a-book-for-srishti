@@ -81,7 +81,7 @@ function CandleMark({ className = '' }) {
           fill="#fff3d2"
         />
         <rect x="10.15" y="15.2" width="3.7" height="16.2" rx="1.3" fill="currentColor" />
-        <rect x="10.7" y="14.2" width="2.6" height="1.6" rx="0.4" fill="#7a4b3a" opacity="0.55" />
+        <rect x="10.7" y="14.2" width="2.6" height="1.6" rx="0.4" fill="#a33b4c" opacity="0.55" />
       </svg>
     </span>
   )
@@ -204,19 +204,19 @@ export default function Atmosphere({ intensity = 'full', mood = 'love' } = {}) {
 
   const wash = warm
     ? `
-      radial-gradient(circle 48% at 50% 42%, rgb(255 252 247 / 0.94), transparent 70%),
-      radial-gradient(ellipse 36% 28% at 0% 0%, rgb(196 140 90 / 0.16), transparent 60%),
-      radial-gradient(ellipse 34% 30% at 100% 8%, rgb(232 58 79 / 0.1), transparent 62%),
-      radial-gradient(circle 26% at 100% 100%, rgb(125 139 116 / 0.14), transparent 64%),
-      linear-gradient(180deg, #fbf6ef 0%, #f6eee4 52%, #f3e4e2 100%)
+      radial-gradient(circle 48% at 50% 42%, rgb(255 250 251 / 0.94), transparent 70%),
+      radial-gradient(ellipse 36% 28% at 0% 0%, rgb(255 160 176 / 0.2), transparent 60%),
+      radial-gradient(ellipse 34% 30% at 100% 8%, rgb(232 58 79 / 0.14), transparent 62%),
+      radial-gradient(circle 26% at 100% 100%, rgb(255 92 110 / 0.16), transparent 64%),
+      linear-gradient(180deg, #fff8f9 0%, #ffe4ea 52%, #ffd0da 100%)
     `
       : `
       radial-gradient(circle 36% at 50% 46%, rgb(255 252 252 / 0.9), transparent 70%),
-      radial-gradient(ellipse 42% 34% at -2% -4%, rgb(255 168 72 / 0.2), transparent 58%),
-      radial-gradient(ellipse 40% 32% at 104% 0%, rgb(232 58 79 / 0.12), transparent 60%),
-      radial-gradient(circle 30% at 108% 108%, rgb(255 92 110 / 0.14), transparent 62%),
-      radial-gradient(circle 26% at -8% 108%, rgb(255 150 140 / 0.12), transparent 60%),
-      linear-gradient(180deg, #fff8f4 0%, #ffeef2 48%, #ffd5de 100%)
+      radial-gradient(ellipse 42% 34% at -2% -4%, rgb(255 160 176 / 0.22), transparent 58%),
+      radial-gradient(ellipse 40% 32% at 104% 0%, rgb(232 58 79 / 0.14), transparent 60%),
+      radial-gradient(circle 30% at 108% 108%, rgb(255 92 110 / 0.16), transparent 62%),
+      radial-gradient(circle 26% at -8% 108%, rgb(255 150 164 / 0.14), transparent 60%),
+      linear-gradient(180deg, #fff8f9 0%, #ffeef2 48%, #ffd5de 100%)
     `
 
   return (

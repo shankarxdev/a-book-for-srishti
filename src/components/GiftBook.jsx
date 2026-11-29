@@ -312,8 +312,15 @@ function buildPages(writers, w, h, signName) {
     cue: true,
   })
 
-  pages.forEach((page, index) => {
-    page.number = index + 1
+  // The cover shares the first spread. An odd count leaves the last sheet
+  // alone, so a blank endpaper keeps that last spread a pair.
+  if (pages.length % 2 === 1) {
+    pages.splice(pages.length - 1, 0, { id: 'endpaper', kind: 'endpaper' })
+  }
+
+  let sheet = 0
+  pages.forEach((page) => {
+    page.number = page.kind === 'cover' ? 0 : ++sheet
   })
   return pages
 }
@@ -452,20 +459,26 @@ function Cover() {
       <img className="book-cover-photo" src="/srishti-cover.jpg" alt="" draggable="false" />
       <p className="book-cover-kicker font-hand text-rose/80">for my wife</p>
       <h2 className="book-cover-title font-hand text-ink">Twinkle</h2>
-      <p className="book-cover-quiet">from all of us</p>
     </div>
   )
+}
+
+function Endpaper() {
+  return <div className="book-endpaper" aria-hidden="true" />
 }
 
 function PageFace({ page }) {
   return (
     <>
       {page.kind === 'cover' && <Cover />}
+      {page.kind === 'endpaper' && <Endpaper />}
       {page.kind === 'opening' && <Opening page={page} />}
       {page.kind === 'wall' && <Wall page={page} />}
       {(page.kind === 'person-open' || page.kind === 'person') && <PersonSheet page={page} />}
       {page.kind === 'closing' && <Closing page={page} />}
-      {page.kind === 'cover' ? null : <span className="diary-folio font-hand">{page.number}</span>}
+      {page.kind === 'cover' || page.kind === 'endpaper' ? null : (
+        <span className="diary-folio font-hand">{page.number}</span>
+      )}
     </>
   )
 }
@@ -488,17 +501,16 @@ export default function GiftBook({ people = [], onReachEnd }) {
   const pages = useMemo(() => buildPages(writers, w, h, signName), [writers, w, h, signName])
 
   const bookKey = `${w}x${h}x${spread ? 'spread' : 'page'}x${pages.length}`
+  const [opened, setOpened] = useState(false)
   const [pageIndex, setPageIndex] = useState(0)
   const [boundKey, setBoundKey] = useState(bookKey)
   const [orientation, setOrientation] = useState(spread ? 'landscape' : 'portrait')
   const [flipping, setFlipping] = useState(false)
-  const [ink, setInk] = useState(reduceMotion ? 'ready' : 'wait')
-  const inkRef = useRef(ink)
   const pageRef = useRef(0)
 
   if (boundKey !== bookKey) {
     setBoundKey(bookKey)
-    setPageIndex(0)
+    setPageIndex(opened ? 1 : 0)
     setOrientation(spread ? 'landscape' : 'portrait')
     setFlipping(false)
   }
@@ -511,22 +523,8 @@ export default function GiftBook({ people = [], onReachEnd }) {
   const stageW = spread ? w * 2 : w
 
   useEffect(() => {
-    inkRef.current = ink
-  }, [ink])
-
-  useEffect(() => {
     pageRef.current = pageIndex
   }, [pageIndex])
-
-  useEffect(() => {
-    if (reduceMotion) return undefined
-    const show = window.setTimeout(() => setInk('ink'), 1500)
-    const done = window.setTimeout(() => setInk('ready'), 2520)
-    return () => {
-      window.clearTimeout(show)
-      window.clearTimeout(done)
-    }
-  }, [reduceMotion])
 
   useEffect(() => () => window.clearTimeout(endTimer.current), [])
 
@@ -548,7 +546,9 @@ export default function GiftBook({ people = [], onReachEnd }) {
     handlers.current = {
       flip(event) {
         setFlipping(false)
-        notePage(event?.data, null)
+        const next = Number(event?.data) || 0
+        if (next > 0) setOpened(true)
+        notePage(next, null)
       },
       state(event) {
         const name = event?.data
@@ -568,7 +568,6 @@ export default function GiftBook({ people = [], onReachEnd }) {
 
   const turn = useCallback(
     (dir) => {
-      if (inkRef.current !== 'ready') return
       const flip = bookRef.current?.pageFlip?.()
       if (!flip) return
       const index = pageRef.current
@@ -578,6 +577,7 @@ export default function GiftBook({ people = [], onReachEnd }) {
       const ended = atBookEnd(index, count, wide)
       if (dir > 0 && ended) return
       if (dir < 0 && index <= 0) return
+      if (dir > 0 && index <= 0) setOpened(true)
       try {
         if (reduceMotion) {
           if (dir > 0) flip.turnToNextPage()
@@ -610,7 +610,7 @@ export default function GiftBook({ people = [], onReachEnd }) {
   return (
     <div
       ref={rootRef}
-      className={`book-fit is-${ink}${spread ? ' is-spread' : ' is-single'}${short ? ' is-short' : ''}${tight ? ' is-tight' : ''}${roomy ? ' is-roomy' : ''} relative mx-auto flex w-full max-w-full flex-col items-center select-none`}
+      className={`book-fit${spread ? ' is-spread' : ' is-single'}${short ? ' is-short' : ''}${tight ? ' is-tight' : ''}${roomy ? ' is-roomy' : ''} relative mx-auto flex w-full max-w-full flex-col items-center select-none`}
     >
       <div className={`book-board${spread ? ' is-spread' : ' is-single'}`}>
         <div className="diary-shell" style={{ width: stageW, height: h }}>
@@ -627,12 +627,12 @@ export default function GiftBook({ people = [], onReachEnd }) {
           minHeight={h}
           maxHeight={h}
           drawShadow
-          flippingTime={reduceMotion ? 1 : 900}
+          flippingTime={reduceMotion ? 1 : 1000}
           usePortrait
-          startPage={0}
+          startPage={opened ? 1 : 0}
           startZIndex={2}
           autoSize={false}
-          maxShadowOpacity={0.5}
+          maxShadowOpacity={0.35}
           showCover={false}
           mobileScrollSupport
           clickEventForward
@@ -666,7 +666,7 @@ export default function GiftBook({ people = [], onReachEnd }) {
           <button
             type="button"
             className="btn btn-ghost book-nav book-nav-prev h-11 w-11 rounded-full p-0 sm:h-12 sm:w-12 disabled:opacity-30"
-            disabled={atStart || flipping || ink !== 'ready'}
+            disabled={atStart || flipping}
             onClick={() => turn(-1)}
             aria-label={landscape ? 'Previous pages' : 'Previous page'}
           >
@@ -681,14 +681,16 @@ export default function GiftBook({ people = [], onReachEnd }) {
           <button
             type="button"
             className="btn btn-ghost book-nav book-nav-next h-11 w-11 rounded-full p-0 sm:h-12 sm:w-12 disabled:opacity-30"
-            disabled={atEnd || flipping || ink !== 'ready'}
+            disabled={atEnd || flipping}
             onClick={() => turn(1)}
             aria-label={landscape ? 'Next pages' : 'Next page'}
           >
             <ChevronRight className="h-5 w-5" />
           </button>
         </div>
-        <p className="mt-2 font-letter text-base text-ink-faint">Swipe, or use the arrows</p>
+        <p className="mt-2 font-hand text-base text-ink-faint">
+          Swipe, or use the arrows
+        </p>
       </div>
     </div>
   )

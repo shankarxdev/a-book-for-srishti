@@ -14,7 +14,6 @@ export default function App() {
       <Routes>
         {/* Srishti’s gift. She never hits the name gate. */}
         <Route path="/" element={<SrishtiDirectPage />} />
-        <Route path="/for-you" element={<Navigate to="/" replace />} />
         {/* Contributors enter by name */}
         <Route path="/write" element={<HomePage />} />
         <Route path="/p/:token" element={<PortalPage />} />
